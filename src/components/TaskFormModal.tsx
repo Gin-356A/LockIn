@@ -1,5 +1,13 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
-import type { CreateTaskInput, Task, UpdateTaskInput } from "../types/models";
+import { FileText, FolderOpen, Youtube } from "lucide-react";
+import { api, isTauriRuntime } from "../lib/tauri";
+import { extractFileName, parseYouTubeUrl } from "../lib/youtube";
+import type {
+  CreateTaskInput,
+  ResourceType,
+  Task,
+  UpdateTaskInput,
+} from "../types/models";
 import { ModalDialog } from "./ModalDialog";
 
 interface TaskFormModalProps {
@@ -24,8 +32,13 @@ export function TaskFormModal({
   const [title, setTitle] = useState("");
   const [firstStep, setFirstStep] = useState("");
   const [focusToday, setFocusToday] = useState(true);
+  const [resourceType, setResourceType] = useState<ResourceType>("none");
+  const [pdfPath, setPdfPath] = useState<string>("");
+  const [youtubeUrl, setYoutubeUrl] = useState<string>("");
+
   const [touchedTitle, setTouchedTitle] = useState(false);
   const [touchedStep, setTouchedStep] = useState(false);
+  const [touchedYt, setTouchedYt] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -35,6 +48,8 @@ export function TaskFormModal({
   const stepInputId = useId();
   const stepHintId = useId();
   const stepErrorId = useId();
+  const ytInputId = useId();
+  const ytErrorId = useId();
 
   const focusSlotsFull = todayFocusCount >= maxFocusPerDay;
 
@@ -44,13 +59,20 @@ export function TaskFormModal({
       setTitle(editingTask.title);
       setFirstStep(editingTask.firstStep);
       setFocusToday(false);
+      setResourceType(editingTask.resourceType);
+      setPdfPath(editingTask.pdfPath ?? "");
+      setYoutubeUrl(editingTask.youtubeUrl ?? "");
     } else {
       setTitle("");
       setFirstStep("");
       setFocusToday(!focusSlotsFull);
+      setResourceType("none");
+      setPdfPath("");
+      setYoutubeUrl("");
     }
     setTouchedTitle(false);
     setTouchedStep(false);
+    setTouchedYt(false);
     setSubmitted(false);
     setServerError(null);
   }, [open, editingTask, focusSlotsFull]);
@@ -58,6 +80,26 @@ export function TaskFormModal({
   const titleInvalid = (touchedTitle || submitted) && title.trim().length === 0;
   const stepInvalid =
     (touchedStep || submitted) && firstStep.trim().length === 0;
+  const parsedYt =
+    resourceType === "youtube" ? parseYouTubeUrl(youtubeUrl) : null;
+  const ytInvalid =
+    resourceType === "youtube" &&
+    (touchedYt || submitted) &&
+    youtubeUrl.trim().length > 0 &&
+    !parsedYt;
+  const ytEmptyOnSubmit =
+    resourceType === "youtube" && submitted && youtubeUrl.trim().length === 0;
+  const pdfEmptyOnSubmit =
+    resourceType === "pdf" && submitted && pdfPath.trim().length === 0;
+
+  const handleBrowsePdf = async () => {
+    if (!isTauriRuntime()) return;
+    const picked = await api.pickPdfFile();
+    if (picked) {
+      setPdfPath(picked);
+      setServerError(null);
+    }
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -67,23 +109,37 @@ export function TaskFormModal({
     if (title.trim().length === 0 || firstStep.trim().length === 0) {
       return;
     }
+    if (resourceType === "pdf" && pdfPath.trim().length === 0) {
+      return;
+    }
+    if (resourceType === "youtube" && !parsedYt) {
+      return;
+    }
 
     setSubmitting(true);
     try {
+      const cleanResource: ResourceType = resourceType;
+      const cleanPdf = cleanResource === "pdf" ? pdfPath.trim() : null;
+      const cleanYt =
+        cleanResource === "youtube" && parsedYt ? parsedYt.normalizedUrl : null;
+
       if (editingTask) {
         await onUpdate({
           id: editingTask.id,
           title: title.trim(),
           firstStep: firstStep.trim(),
-          resourceType: editingTask.resourceType,
-          pdfPath: editingTask.pdfPath,
-          youtubeUrl: editingTask.youtubeUrl,
+          resourceType: cleanResource,
+          pdfPath: cleanPdf,
+          youtubeUrl: cleanYt,
         });
       } else {
         await onCreate({
           title: title.trim(),
           firstStep: firstStep.trim(),
           focusToday: focusToday && !focusSlotsFull,
+          resourceType: cleanResource,
+          pdfPath: cleanPdf,
+          youtubeUrl: cleanYt,
         });
       }
       onClose();
@@ -157,6 +213,89 @@ export function TaskFormModal({
             <p id={stepErrorId} className="mt-1.5 text-xs text-red-400">
               Please enter a small first step so starting is easy.
             </p>
+          ) : null}
+        </div>
+
+        {/* Optional Study Material (PDF or YouTube) */}
+        <div className="space-y-2.5">
+          <span className="block text-xs font-medium text-zinc-300">
+            Study material (optional)
+          </span>
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                { id: "none", label: "None" },
+                { id: "pdf", label: "Local PDF" },
+                { id: "youtube", label: "YouTube" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setResourceType(opt.id)}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                  resourceType === opt.id
+                    ? "border-emerald-500 bg-emerald-500/15 text-emerald-200"
+                    : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+                }`}
+              >
+                {opt.id === "pdf" ? (
+                  <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : opt.id === "youtube" ? (
+                  <Youtube className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : null}
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {resourceType === "pdf" ? (
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1 truncate rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-300">
+                  {pdfPath ? extractFileName(pdfPath) : "No PDF chosen yet"}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleBrowsePdf()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-100 transition hover:bg-zinc-700"
+                >
+                  <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                  Choose PDF
+                </button>
+              </div>
+              {pdfEmptyOnSubmit ? (
+                <p className="text-xs text-red-400">
+                  Choose a local PDF file, or switch material back to None.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {resourceType === "youtube" ? (
+            <div>
+              <label htmlFor={ytInputId} className="sr-only">
+                YouTube video or playlist link
+              </label>
+              <input
+                id={ytInputId}
+                type="url"
+                value={youtubeUrl}
+                onChange={(e) => setYoutubeUrl(e.target.value)}
+                onBlur={() => setTouchedYt(true)}
+                aria-invalid={ytInvalid || ytEmptyOnSubmit ? "true" : "false"}
+                aria-describedby={
+                  ytInvalid || ytEmptyOnSubmit ? ytErrorId : undefined
+                }
+                placeholder="https://www.youtube.com/watch?v=... or playlist link"
+                className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+              />
+              {ytInvalid || ytEmptyOnSubmit ? (
+                <p id={ytErrorId} className="mt-1 text-xs text-red-400">
+                  Enter a valid YouTube video or playlist URL.
+                </p>
+              ) : null}
+            </div>
           ) : null}
         </div>
 

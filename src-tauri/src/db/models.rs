@@ -84,3 +84,53 @@ impl Default for TimerSettings {
         }
     }
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SoundSettings {
+    pub enabled: bool,
+    pub tone: String, // "bell" | "chime" | "singing_bowl" | "digital" | "woodblock"
+    pub volume: u32,  // 0..=100
+}
+
+impl Default for SoundSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            tone: "bell".to_string(),
+            volume: 70,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Note {
+    pub id: String,
+    pub task_id: String,
+    pub session_id: Option<String>,
+    pub source_type: String, // "pdf" | "youtube" | "general"
+    pub page_number: Option<i64>,
+    pub video_timestamp_seconds: Option<f64>,
+    pub content: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateNoteInput {
+    pub task_id: String,
+    pub session_id: Option<String>,
+    pub source_type: String,
+    pub page_number: Option<i64>,
+    pub video_timestamp_seconds: Option<f64>,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateNoteInput {
+    pub id: String,
+    pub content: String,
+}

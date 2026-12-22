@@ -289,6 +289,175 @@ impl Database {
 
         self.list_tasks()
     }
+
+    pub fn attach_pdf_to_task(&self, task_id: &str, pdf_path: &str) -> Result<Task, DbError> {
+        let trimmed = pdf_path.trim();
+        if trimmed.is_empty() {
+            return Err(DbError::Validation("PDF file path cannot be empty.".into()));
+        }
+        let existing = self.get_task(task_id)?;
+        let same_path = existing.pdf_path.as_deref() == Some(trimmed);
+        let next_last_page = if same_path {
+            existing.pdf_last_page.max(1)
+        } else {
+            1
+        };
+        let now = Utc::now().timestamp_millis();
+
+        self.with_conn(|conn| {
+            conn.execute(
+                "UPDATE tasks
+                 SET resource_type = 'pdf',
+                     pdf_path = ?1,
+                     pdf_last_page = ?2,
+                     updated_at = ?3
+                 WHERE id = ?4",
+                params![trimmed, next_last_page, now, task_id],
+            )?;
+            Ok(())
+        })?;
+
+        self.get_task(task_id)
+    }
+
+    pub fn update_pdf_progress(
+        &self,
+        task_id: &str,
+        last_page: i64,
+        page_goal: Option<i64>,
+    ) -> Result<Task, DbError> {
+        if last_page < 1 {
+            return Err(DbError::Validation("Page number must be at least 1.".into()));
+        }
+        if let Some(goal) = page_goal {
+            if goal < 1 {
+                return Err(DbError::Validation("Page goal must be at least 1.".into()));
+            }
+        }
+        let now = Utc::now().timestamp_millis();
+
+        self.with_conn(|conn| {
+            let affected = conn.execute(
+                "UPDATE tasks
+                 SET pdf_last_page = ?1,
+                     pdf_page_goal = ?2,
+                     updated_at = ?3
+                 WHERE id = ?4",
+                params![last_page, page_goal, now, task_id],
+            )?;
+            if affected == 0 {
+                return Err(DbError::NotFound(format!("Task {task_id} not found")));
+            }
+            Ok(())
+        })?;
+
+        self.get_task(task_id)
+    }
+
+    pub fn attach_youtube_to_task(
+        &self,
+        task_id: &str,
+        youtube_url: &str,
+        youtube_id: &str,
+        is_playlist: bool,
+        start_seconds: Option<f64>,
+    ) -> Result<Task, DbError> {
+        let url = youtube_url.trim();
+        let yt_id = youtube_id.trim();
+        if url.is_empty() || yt_id.is_empty() {
+            return Err(DbError::Validation("Valid YouTube link and ID are required.".into()));
+        }
+        let existing = self.get_task(task_id)?;
+        let same_video = existing.youtube_id.as_deref() == Some(yt_id)
+            && existing.youtube_is_playlist == is_playlist;
+        let next_seconds = if same_video {
+            existing.youtube_last_seconds.max(0.0)
+        } else {
+            start_seconds.unwrap_or(0.0).max(0.0)
+        };
+        let now = Utc::now().timestamp_millis();
+
+        self.with_conn(|conn| {
+            conn.execute(
+                "UPDATE tasks
+                 SET resource_type = 'youtube',
+                     youtube_url = ?1,
+                     youtube_id = ?2,
+                     youtube_is_playlist = ?3,
+                     youtube_last_seconds = ?4,
+                     updated_at = ?5
+                 WHERE id = ?6",
+                params![
+                    url,
+                    yt_id,
+                    if is_playlist { 1i64 } else { 0i64 },
+                    next_seconds,
+                    now,
+                    task_id
+                ],
+            )?;
+            Ok(())
+        })?;
+
+        self.get_task(task_id)
+    }
+
+    pub fn update_youtube_progress(
+        &self,
+        task_id: &str,
+        last_seconds: f64,
+        speed: f64,
+    ) -> Result<Task, DbError> {
+        if last_seconds < 0.0 {
+            return Err(DbError::Validation("Timestamp cannot be negative.".into()));
+        }
+        if !(0.25..=3.0).contains(&speed) {
+            return Err(DbError::Validation(
+                "Playback speed must be between 0.25x and 3.0x.".into(),
+            ));
+        }
+        let now = Utc::now().timestamp_millis();
+
+        self.with_conn(|conn| {
+            let affected = conn.execute(
+                "UPDATE tasks
+                 SET youtube_last_seconds = ?1,
+                     youtube_speed = ?2,
+                     updated_at = ?3
+                 WHERE id = ?4",
+                params![last_seconds, speed, now, task_id],
+            )?;
+            if affected == 0 {
+                return Err(DbError::NotFound(format!("Task {task_id} not found")));
+            }
+            Ok(())
+        })?;
+
+        self.get_task(task_id)
+    }
+
+    pub fn clear_task_resource(&self, task_id: &str) -> Result<Task, DbError> {
+        let now = Utc::now().timestamp_millis();
+        self.with_conn(|conn| {
+            let affected = conn.execute(
+                "UPDATE tasks
+                 SET resource_type = 'none',
+                     pdf_path = NULL,
+                     youtube_url = NULL,
+                     youtube_id = NULL,
+                     youtube_is_playlist = 0,
+                     updated_at = ?1
+                 WHERE id = ?2",
+                params![now, task_id],
+            )?;
+            if affected == 0 {
+                return Err(DbError::NotFound(format!("Task {task_id} not found")));
+            }
+            Ok(())
+        })?;
+
+        self.get_task(task_id)
+    }
 }
 
 #[cfg(test)]
@@ -430,5 +599,44 @@ mod tests {
         assert_eq!(refreshed.focus_date, None);
         assert_eq!(refreshed.status, "todo");
         assert!(db.get_rollover_candidates(today).unwrap().is_empty());
+    }
+
+    #[test]
+    fn pdf_and_youtube_attachments_persist_progress() {
+        let db = Database::open_in_memory().unwrap();
+        let t = db
+            .create_task(sample_input("Study Networking", true), "2026-12-22")
+            .unwrap();
+
+        let with_pdf = db
+            .attach_pdf_to_task(&t.id, "/home/user/networking.pdf")
+            .unwrap();
+        assert_eq!(with_pdf.resource_type, "pdf");
+        assert_eq!(with_pdf.pdf_last_page, 1);
+
+        let progressed = db.update_pdf_progress(&t.id, 18, Some(25)).unwrap();
+        assert_eq!(progressed.pdf_last_page, 18);
+        assert_eq!(progressed.pdf_page_goal, Some(25));
+
+        let with_yt = db
+            .attach_youtube_to_task(
+                &t.id,
+                "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                "dQw4w9WgXcQ",
+                false,
+                Some(42.0),
+            )
+            .unwrap();
+        assert_eq!(with_yt.resource_type, "youtube");
+        assert_eq!(with_yt.youtube_last_seconds, 42.0);
+
+        let yt_prog = db.update_youtube_progress(&t.id, 315.5, 1.5).unwrap();
+        assert_eq!(yt_prog.youtube_last_seconds, 315.5);
+        assert_eq!(yt_prog.youtube_speed, 1.5);
+
+        let cleared = db.clear_task_resource(&t.id).unwrap();
+        assert_eq!(cleared.resource_type, "none");
+        assert_eq!(cleared.pdf_path, None);
+        assert_eq!(cleared.youtube_id, None);
     }
 }

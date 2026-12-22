@@ -8,14 +8,17 @@ use tauri_plugin_notification::NotificationExt;
 
 pub mod commands;
 pub mod db;
+pub mod media_server;
 pub mod timer;
 
 use db::Database;
+use media_server::MediaServer;
 use timer::{CompletedSessionInfo, TickOutcome, TimerEngine, TimerStatus};
 
 pub struct AppState {
     pub db: Database,
     pub timer: Mutex<TimerEngine>,
+    pub media_server_url: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -56,6 +59,8 @@ pub fn emit_completion_effects(app: &AppHandle, db: &Database, info: &CompletedS
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let app_dir = app
                 .path()
@@ -65,8 +70,14 @@ pub fn run() {
             let db = Database::open(&db_path).expect("Failed to open SQLite database");
             let settings = db.get_timer_settings().unwrap_or_default();
             let timer = Mutex::new(TimerEngine::new(settings));
+            let media_server = MediaServer::start()
+                .expect("Failed to start local YouTube media server");
 
-            app.manage(AppState { db, timer });
+            app.manage(AppState {
+                db,
+                timer,
+                media_server_url: media_server.base_url,
+            });
 
             // Background Rust timer loop: accurate across window minimize & detects sleep.
             let handle = app.handle().clone();
@@ -111,6 +122,8 @@ pub fn run() {
             commands::resolve_rollover,
             commands::get_timer_settings,
             commands::save_timer_settings,
+            commands::get_sound_settings,
+            commands::save_sound_settings,
             commands::get_timer_state,
             commands::start_focus_session,
             commands::pause_timer,
@@ -119,6 +132,17 @@ pub fn run() {
             commands::resolve_sleep,
             commands::set_timer_phase,
             commands::list_recent_sessions,
+            commands::get_media_server_url,
+            commands::read_pdf_file,
+            commands::attach_pdf_to_task,
+            commands::update_pdf_progress,
+            commands::attach_youtube_to_task,
+            commands::update_youtube_progress,
+            commands::clear_task_resource,
+            commands::list_notes_for_task,
+            commands::create_note,
+            commands::update_note,
+            commands::delete_note,
         ])
         .run(tauri::generate_context!())
         .expect("error while running LockIn");

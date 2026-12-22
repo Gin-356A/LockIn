@@ -1,18 +1,25 @@
-import { useCallback, useEffect, useState } from "react";
-import { CheckSquare, Timer } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { BookOpen, CheckSquare, Timer } from "lucide-react";
 import { QuitReasonModal } from "./components/QuitReasonModal";
 import { RolloverModal } from "./components/RolloverModal";
 import { SleepRecoveryModal } from "./components/SleepRecoveryModal";
 import { TaskFormModal } from "./components/TaskFormModal";
 import { TimerSettingsModal } from "./components/TimerSettingsModal";
+import { sounds } from "./lib/sound";
 import { api, isTauriRuntime } from "./lib/tauri";
 import { formatCountdown, phaseLabel } from "./lib/time";
+import { parseYouTubeUrl } from "./lib/youtube";
 import { FocusScreen } from "./screens/FocusScreen";
+import { PdfStudyScreen } from "./screens/PdfStudyScreen";
+import { StudyHubScreen } from "./screens/StudyHubScreen";
 import { TodayScreen } from "./screens/TodayScreen";
+import { YouTubeStudyScreen } from "./screens/YouTubeStudyScreen";
 import type {
   CreateTaskInput,
   FocusSession,
+  Note,
   PlatformInfo,
+  SoundSettings,
   Task,
   TimerPhase,
   TimerSettings,
@@ -20,13 +27,19 @@ import type {
   UpdateTaskInput,
 } from "./types/models";
 
-type Screen = "today" | "focus";
+type Screen = "today" | "focus" | "study";
 
 const DEFAULT_SETTINGS: TimerSettings = {
   workMinutes: 25,
   shortBreakMinutes: 5,
   longBreakMinutes: 15,
   roundsBeforeLongBreak: 4,
+};
+
+const DEFAULT_SOUND_SETTINGS: SoundSettings = {
+  enabled: true,
+  tone: "bell",
+  volume: 70,
 };
 
 const DEFAULT_TIMER: TimerSnapshot = {
@@ -60,7 +73,14 @@ export function App() {
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [timer, setTimer] = useState<TimerSnapshot>(DEFAULT_TIMER);
   const [settings, setSettings] = useState<TimerSettings>(DEFAULT_SETTINGS);
+  const [soundSettings, setSoundSettings] = useState<SoundSettings>(
+    DEFAULT_SOUND_SETTINGS
+  );
+  const soundSettingsRef = useRef<SoundSettings>(DEFAULT_SOUND_SETTINGS);
+  soundSettingsRef.current = soundSettings;
+
   const [recentSessions, setRecentSessions] = useState<FocusSession[]>([]);
+  const [studyNotes, setStudyNotes] = useState<Note[]>([]);
   const [platformInfo, setPlatformInfo] = useState<PlatformInfo | null>(null);
 
   const [taskModalOpen, setTaskModalOpen] = useState(false);
@@ -69,6 +89,10 @@ export function App() {
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [completionBanner, setCompletionBanner] = useState<string | null>(null);
+
+  const activeStudyTaskId = timer.taskId ?? selectedTaskId;
+  const activeStudyTask =
+    tasks.find((t) => t.id === activeStudyTaskId) ?? null;
 
   const refreshData = useCallback(async () => {
     if (!inTauri) return;
@@ -79,6 +103,7 @@ export function App() {
         rollover,
         timerState,
         timerSettings,
+        savedSoundSettings,
         sessions,
         platform,
       ] = await Promise.all([
@@ -87,6 +112,7 @@ export function App() {
         api.getRolloverCandidates(),
         api.getTimerState(),
         api.getTimerSettings(),
+        api.getSoundSettings(),
         api.listRecentSessions(10),
         api.getPlatformInfo(),
       ]);
@@ -96,6 +122,7 @@ export function App() {
       setRolloverCandidates(rollover);
       setTimer(timerState);
       setSettings(timerSettings);
+      setSoundSettings(savedSoundSettings);
       setRecentSessions(sessions);
       setPlatformInfo(platform);
 
@@ -119,26 +146,57 @@ export function App() {
     void refreshData();
   }, [refreshData]);
 
+  // Load notes for the active study task whenever it changes
+  const refreshNotes = useCallback(
+    async (taskId: string | null) => {
+      if (!inTauri || !taskId) {
+        setStudyNotes([]);
+        return;
+      }
+      try {
+        setStudyNotes(await api.listNotesForTask(taskId));
+      } catch {
+        setStudyNotes([]);
+      }
+    },
+    [inTauri]
+  );
+
+  useEffect(() => {
+    if (screen === "study") {
+      void refreshNotes(activeStudyTaskId);
+    }
+  }, [screen, activeStudyTaskId, refreshNotes]);
+
   // Subscribe to Rust timer ticks & completion events
   useEffect(() => {
     if (!inTauri) return;
     let unlistenState: (() => void) | undefined;
     let unlistenCompleted: (() => void) | undefined;
 
-    void api.onTimerState((snap) => {
-      setTimer(snap);
-    }).then((fn) => {
-      unlistenState = fn;
-    });
+    void api
+      .onTimerState((snap) => {
+        setTimer(snap);
+      })
+      .then((fn) => {
+        unlistenState = fn;
+      });
 
-    void api.onTimerCompleted((payload) => {
-      setCompletionBanner(
-        `${phaseLabel(payload.completedPhase)} finished — ready for ${phaseLabel(payload.nextPhase)}.`
-      );
-      void api.listRecentSessions(10).then(setRecentSessions);
-    }).then((fn) => {
-      unlistenCompleted = fn;
-    });
+    void api
+      .onTimerCompleted((payload) => {
+        if (payload.completedPhase === "work") {
+          sounds.workComplete(soundSettingsRef.current);
+        } else {
+          sounds.breakComplete(soundSettingsRef.current);
+        }
+        setCompletionBanner(
+          `${phaseLabel(payload.completedPhase)} finished — ready for ${phaseLabel(payload.nextPhase)}.`
+        );
+        void api.listRecentSessions(10).then(setRecentSessions);
+      })
+      .then((fn) => {
+        unlistenCompleted = fn;
+      });
 
     return () => {
       unlistenState?.();
@@ -162,9 +220,11 @@ export function App() {
       return;
     }
     setCompletionBanner(null);
+    sounds.unlock();
     try {
       const snap = await api.startFocusSession(targetTaskId, timer.phase);
       setTimer(snap);
+      sounds.sessionStart(soundSettingsRef.current);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : String(err));
     }
@@ -212,6 +272,8 @@ export function App() {
         setScreen("today");
       } else if (event.key === "2") {
         setScreen("focus");
+      } else if (event.key === "3") {
+        setScreen("study");
       } else if (
         (event.key === "n" || event.key === "N") &&
         screen === "today"
@@ -249,8 +311,38 @@ export function App() {
     (t) => t.focusDate === todayDate
   ).length;
 
+  const syncTaskResourceAfterSave = async (
+    taskId: string,
+    resourceType?: string,
+    pdfPath?: string | null,
+    youtubeUrl?: string | null
+  ) => {
+    if (resourceType === "pdf" && pdfPath) {
+      await api.attachPdfToTask(taskId, pdfPath);
+    } else if (resourceType === "youtube" && youtubeUrl) {
+      const parsed = parseYouTubeUrl(youtubeUrl);
+      if (parsed) {
+        await api.attachYoutubeToTask(
+          taskId,
+          parsed.normalizedUrl,
+          parsed.canonicalId,
+          parsed.isPlaylist,
+          parsed.startSeconds
+        );
+      }
+    } else if (resourceType === "none") {
+      await api.clearTaskResource(taskId);
+    }
+  };
+
   const handleCreateTask = async (input: CreateTaskInput) => {
     const created = await api.createTask(input);
+    await syncTaskResourceAfterSave(
+      created.id,
+      input.resourceType,
+      input.pdfPath,
+      input.youtubeUrl
+    );
     await refreshData();
     if (!selectedTaskId) {
       setSelectedTaskId(created.id);
@@ -259,12 +351,25 @@ export function App() {
 
   const handleUpdateTask = async (input: UpdateTaskInput) => {
     await api.updateTask(input);
+    await syncTaskResourceAfterSave(
+      input.id,
+      input.resourceType,
+      input.pdfPath,
+      input.youtubeUrl
+    );
     await refreshData();
   };
 
+  const handleTaskUpdatedInline = useCallback((updated: Task) => {
+    setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+  }, []);
+
   const handleToggleComplete = async (taskId: string) => {
     try {
-      await api.toggleTaskComplete(taskId);
+      const updated = await api.toggleTaskComplete(taskId);
+      if (updated.status === "done") {
+        sounds.taskComplete(soundSettingsRef.current);
+      }
       await refreshData();
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : String(err));
@@ -294,6 +399,11 @@ export function App() {
   const handleStartFocusWithTask = (taskId: string) => {
     setSelectedTaskId(taskId);
     setScreen("focus");
+  };
+
+  const handleOpenStudyTask = (taskId: string) => {
+    setSelectedTaskId(taskId);
+    setScreen("study");
   };
 
   const handleResolveRollover = async (
@@ -329,10 +439,54 @@ export function App() {
     }
   };
 
-  const handleSaveTimerSettings = async (next: TimerSettings) => {
-    const saved = await api.saveTimerSettings(next);
-    setSettings(saved);
+  const handleSaveTimerSettings = async (
+    nextTimer: TimerSettings,
+    nextSound: SoundSettings
+  ) => {
+    const [savedTimer, savedSound] = await Promise.all([
+      api.saveTimerSettings(nextTimer),
+      api.saveSoundSettings(nextSound),
+    ]);
+    setSettings(savedTimer);
+    setSoundSettings(savedSound);
     setTimer(await api.getTimerState());
+  };
+
+  const handleAddPdfNote = async (content: string, pageNumber: number) => {
+    if (!activeStudyTask) return;
+    await api.createNote({
+      taskId: activeStudyTask.id,
+      sessionId: timer.sessionId,
+      sourceType: "pdf",
+      pageNumber,
+      content,
+    });
+    await refreshNotes(activeStudyTask.id);
+  };
+
+  const handleAddYoutubeNote = async (
+    content: string,
+    videoTimestampSeconds: number
+  ) => {
+    if (!activeStudyTask) return;
+    await api.createNote({
+      taskId: activeStudyTask.id,
+      sessionId: timer.sessionId,
+      sourceType: "youtube",
+      videoTimestampSeconds,
+      content,
+    });
+    await refreshNotes(activeStudyTask.id);
+  };
+
+  const handleUpdateNote = async (id: string, content: string) => {
+    await api.updateNote({ id, content });
+    await refreshNotes(activeStudyTaskId);
+  };
+
+  const handleDeleteNote = async (id: string) => {
+    await api.deleteNote(id);
+    await refreshNotes(activeStudyTaskId);
   };
 
   return (
@@ -342,7 +496,11 @@ export function App() {
         aria-label="Primary"
         className="sticky top-0 z-10 border-b border-zinc-900 bg-zinc-950/90 backdrop-blur"
       >
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-3.5">
+        <div
+          className={`mx-auto flex items-center justify-between px-6 py-3 ${
+            screen === "study" ? "max-w-7xl" : "max-w-4xl"
+          }`}
+        >
           <div className="flex items-center gap-2.5">
             <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/15">
               <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
@@ -384,6 +542,19 @@ export function App() {
                 </span>
               ) : null}
             </button>
+            <button
+              type="button"
+              onClick={() => setScreen("study")}
+              aria-current={screen === "study" ? "page" : undefined}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                screen === "study"
+                  ? "bg-zinc-800 text-zinc-50"
+                  : "text-zinc-400 hover:text-zinc-200"
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+              Study
+            </button>
           </div>
         </div>
       </nav>
@@ -394,11 +565,15 @@ export function App() {
           <code className="rounded bg-zinc-900 px-1.5 py-0.5">
             npm run tauri dev
           </code>{" "}
-          to use SQLite storage and the native sleep-aware timer.
+          to use SQLite storage, PDF reader, and the native sleep-aware timer.
         </div>
       ) : null}
 
-      <main className="mx-auto w-full max-w-4xl flex-1 px-6 py-8">
+      <main
+        className={`mx-auto w-full flex-1 px-6 ${
+          screen === "study" ? "max-w-7xl py-4" : "max-w-4xl py-8"
+        }`}
+      >
         {screen === "today" ? (
           <TodayScreen
             todayDate={todayDate}
@@ -418,8 +593,9 @@ export function App() {
             onToggleFocus={(task) => void handleToggleFocus(task)}
             onDeleteTask={(id) => void handleDeleteTask(id)}
             onStartFocusWithTask={handleStartFocusWithTask}
+            onOpenStudyTask={handleOpenStudyTask}
           />
-        ) : (
+        ) : screen === "focus" ? (
           <FocusScreen
             tasks={tasks}
             selectedTaskId={selectedTaskId}
@@ -436,19 +612,63 @@ export function App() {
             onChangePhase={(phase) => void handleChangePhase(phase)}
             onOpenTimerSettings={() => setSettingsModalOpen(true)}
             onGoToToday={() => setScreen("today")}
+            onOpenStudyTask={handleOpenStudyTask}
+          />
+        ) : activeStudyTask?.resourceType === "pdf" ? (
+          <PdfStudyScreen
+            task={activeStudyTask}
+            timer={timer}
+            notes={studyNotes}
+            onBack={() => setScreen("today")}
+            onTaskUpdated={handleTaskUpdatedInline}
+            onStartTimer={() => void handleStartSession()}
+            onPauseTimer={() => void handlePause()}
+            onResumeTimer={() => void handleResume()}
+            onRequestStopEarly={() => setQuitModalOpen(true)}
+            onOpenSettings={() => setSettingsModalOpen(true)}
+            onAddNote={handleAddPdfNote}
+            onUpdateNote={handleUpdateNote}
+            onDeleteNote={handleDeleteNote}
+          />
+        ) : activeStudyTask?.resourceType === "youtube" ? (
+          <YouTubeStudyScreen
+            task={activeStudyTask}
+            timer={timer}
+            notes={studyNotes}
+            onBack={() => setScreen("today")}
+            onTaskUpdated={handleTaskUpdatedInline}
+            onStartTimer={() => void handleStartSession()}
+            onPauseTimer={() => void handlePause()}
+            onResumeTimer={() => void handleResume()}
+            onRequestStopEarly={() => setQuitModalOpen(true)}
+            onOpenSettings={() => setSettingsModalOpen(true)}
+            onAddNote={handleAddYoutubeNote}
+            onUpdateNote={handleUpdateNote}
+            onDeleteNote={handleDeleteNote}
+          />
+        ) : (
+          <StudyHubScreen
+            task={activeStudyTask}
+            tasks={tasks}
+            onSelectTask={setSelectedTaskId}
+            onTaskUpdated={handleTaskUpdatedInline}
+            onGoToToday={() => setScreen("today")}
           />
         )}
       </main>
 
-      <footer className="border-t border-zinc-900 px-6 py-3 text-center text-xs text-zinc-500">
-        Keyboard: <kbd className="text-zinc-400">1</kbd> Today &middot;{" "}
-        <kbd className="text-zinc-400">2</kbd> Focus &middot;{" "}
-        <kbd className="text-zinc-400">N</kbd> New task &middot;{" "}
-        <kbd className="text-zinc-400">Space</kbd> Start/Pause
-        {platformInfo?.isWayland ? (
-          <span className="ml-2 text-zinc-600">· Wayland session</span>
-        ) : null}
-      </footer>
+      {screen !== "study" ? (
+        <footer className="border-t border-zinc-900 px-6 py-3 text-center text-xs text-zinc-500">
+          Keyboard: <kbd className="text-zinc-400">1</kbd> Today &middot;{" "}
+          <kbd className="text-zinc-400">2</kbd> Focus &middot;{" "}
+          <kbd className="text-zinc-400">3</kbd> Study &middot;{" "}
+          <kbd className="text-zinc-400">N</kbd> New task &middot;{" "}
+          <kbd className="text-zinc-400">Space</kbd> Start/Pause
+          {platformInfo?.isWayland ? (
+            <span className="ml-2 text-zinc-600">· Wayland session</span>
+          ) : null}
+        </footer>
+      ) : null}
 
       <TaskFormModal
         open={taskModalOpen}
@@ -485,6 +705,7 @@ export function App() {
       <TimerSettingsModal
         open={settingsModalOpen}
         settings={settings}
+        soundSettings={soundSettings}
         onClose={() => setSettingsModalOpen(false)}
         onSave={handleSaveTimerSettings}
       />

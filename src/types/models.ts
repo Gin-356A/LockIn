@@ -53,6 +53,19 @@ export interface TimerSettings {
   roundsBeforeLongBreak: number;
 }
 
+export type SoundTone =
+  | "bell"
+  | "chime"
+  | "singing_bowl"
+  | "digital"
+  | "woodblock";
+
+export interface SoundSettings {
+  enabled: boolean;
+  tone: SoundTone;
+  volume: number;
+}
+
 export interface TimerSnapshot {
   status: TimerStatus;
   phase: TimerPhase;
@@ -97,4 +110,32 @@ export interface TimerCompletedPayload {
   completedPhase: TimerPhase;
   nextPhase: TimerPhase;
   actualSeconds: number;
+}
+
+export type NoteSourceType = "pdf" | "youtube" | "general";
+
+export interface Note {
+  id: string;
+  taskId: string;
+  sessionId: string | null;
+  sourceType: NoteSourceType;
+  pageNumber: number | null;
+  videoTimestampSeconds: number | null;
+  content: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CreateNoteInput {
+  taskId: string;
+  sessionId?: string | null;
+  sourceType: NoteSourceType;
+  pageNumber?: number | null;
+  videoTimestampSeconds?: number | null;
+  content: string;
+}
+
+export interface UpdateNoteInput {
+  id: string;
+  content: string;
 }

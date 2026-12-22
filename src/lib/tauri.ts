@@ -1,14 +1,20 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
+  CreateNoteInput,
   CreateTaskInput,
   FocusSession,
+  Note,
   PlatformInfo,
+  SoundSettings,
   Task,
   TimerCompletedPayload,
   TimerPhase,
   TimerSettings,
   TimerSnapshot,
+  UpdateNoteInput,
   UpdateTaskInput,
 } from "../types/models";
 
@@ -37,6 +43,10 @@ export const api = {
   saveTimerSettings: (settings: TimerSettings) =>
     invoke<TimerSettings>("save_timer_settings", { settings }),
 
+  getSoundSettings: () => invoke<SoundSettings>("get_sound_settings"),
+  saveSoundSettings: (settings: SoundSettings) =>
+    invoke<SoundSettings>("save_sound_settings", { settings }),
+
   getTimerState: () => invoke<TimerSnapshot>("get_timer_state"),
   startFocusSession: (
     taskId: string,
@@ -61,6 +71,55 @@ export const api = {
 
   listRecentSessions: (limit = 20) =>
     invoke<FocusSession[]>("list_recent_sessions", { limit }),
+
+  getMediaServerUrl: () => invoke<string>("get_media_server_url"),
+  readPdfFile: (path: string) =>
+    invoke<ArrayBuffer>("read_pdf_file", { path }),
+
+  attachPdfToTask: (taskId: string, pdfPath: string) =>
+    invoke<Task>("attach_pdf_to_task", { taskId, pdfPath }),
+  updatePdfProgress: (
+    taskId: string,
+    lastPage: number,
+    pageGoal: number | null
+  ) => invoke<Task>("update_pdf_progress", { taskId, lastPage, pageGoal }),
+
+  attachYoutubeToTask: (
+    taskId: string,
+    youtubeUrl: string,
+    youtubeId: string,
+    isPlaylist: boolean,
+    startSeconds?: number | null
+  ) =>
+    invoke<Task>("attach_youtube_to_task", {
+      taskId,
+      youtubeUrl,
+      youtubeId,
+      isPlaylist,
+      startSeconds: startSeconds ?? null,
+    }),
+  updateYoutubeProgress: (taskId: string, lastSeconds: number, speed: number) =>
+    invoke<Task>("update_youtube_progress", { taskId, lastSeconds, speed }),
+  clearTaskResource: (taskId: string) =>
+    invoke<Task>("clear_task_resource", { taskId }),
+
+  listNotesForTask: (taskId: string) =>
+    invoke<Note[]>("list_notes_for_task", { taskId }),
+  createNote: (input: CreateNoteInput) => invoke<Note>("create_note", { input }),
+  updateNote: (input: UpdateNoteInput) => invoke<Note>("update_note", { input }),
+  deleteNote: (id: string) => invoke<void>("delete_note", { id }),
+
+  pickPdfFile: async (): Promise<string | null> => {
+    const selected = await openFileDialog({
+      multiple: false,
+      directory: false,
+      title: "Select a PDF to study",
+      filters: [{ name: "PDF Documents", extensions: ["pdf"] }],
+    });
+    return typeof selected === "string" ? selected : null;
+  },
+
+  openExternalUrl: (url: string) => openUrl(url),
 
   onTimerState: (handler: (snapshot: TimerSnapshot) => void): Promise<UnlistenFn> =>
     listen<TimerSnapshot>("timer:state", (event) => handler(event.payload)),

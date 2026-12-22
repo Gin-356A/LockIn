@@ -1,9 +1,11 @@
 import {
   CheckCircle2,
+  FileText,
   Pause,
   Play,
   SlidersHorizontal,
   Square,
+  Youtube,
 } from "lucide-react";
 import {
   formatCountdown,
@@ -35,6 +37,7 @@ interface FocusScreenProps {
   onChangePhase: (phase: TimerPhase) => void;
   onOpenTimerSettings: () => void;
   onGoToToday: () => void;
+  onOpenStudyTask: (taskId: string) => void;
 }
 
 const PHASES: TimerPhase[] = ["work", "short_break", "long_break"];
@@ -55,6 +58,7 @@ export function FocusScreen({
   onChangePhase,
   onOpenTimerSettings,
   onGoToToday,
+  onOpenStudyTask,
 }: FocusScreenProps) {
   const isIdle = timer.status === "idle";
   const isRunning = timer.status === "running";
@@ -138,6 +142,30 @@ export function FocusScreen({
                 </span>{" "}
                 {currentTask.firstStep}
               </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenStudyTask(currentTask.id)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-emerald-500/50 hover:text-emerald-200"
+                >
+                  {currentTask.resourceType === "youtube" ? (
+                    <>
+                      <Youtube className="h-3.5 w-3.5 text-emerald-400" />
+                      Open YouTube Study Player
+                    </>
+                  ) : currentTask.resourceType === "pdf" ? (
+                    <>
+                      <FileText className="h-3.5 w-3.5 text-emerald-400" />
+                      Open PDF Reader (p. {currentTask.pdfLastPage})
+                    </>
+                  ) : (
+                    <>
+                      <FileText className="h-3.5 w-3.5 text-zinc-400" />
+                      Attach PDF or YouTube to study
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         ) : (

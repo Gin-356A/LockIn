@@ -1,14 +1,17 @@
 import {
   CheckCircle2,
   Circle,
+  FileText,
   Pencil,
   Play,
   Plus,
   Sparkles,
   Star,
   Trash2,
+  Youtube,
 } from "lucide-react";
-import { formatTodayHeader } from "../lib/time";
+import { formatCountdown, formatTodayHeader } from "../lib/time";
+import { extractFileName } from "../lib/youtube";
 import type { Task } from "../types/models";
 
 interface TodayScreenProps {
@@ -23,6 +26,7 @@ interface TodayScreenProps {
   onToggleFocus: (task: Task) => void;
   onDeleteTask: (taskId: string) => void;
   onStartFocusWithTask: (taskId: string) => void;
+  onOpenStudyTask: (taskId: string) => void;
 }
 
 export function TodayScreen({
@@ -37,6 +41,7 @@ export function TodayScreen({
   onToggleFocus,
   onDeleteTask,
   onStartFocusWithTask,
+  onOpenStudyTask,
 }: TodayScreenProps) {
   const focusTasks = tasks.filter((t) => t.focusDate === todayDate);
   const nextFocusTask =
@@ -201,6 +206,39 @@ export function TodayScreen({
                         <span className="text-zinc-500">First step:</span>{" "}
                         {task.firstStep}
                       </p>
+                      {task.resourceType === "pdf" && task.pdfPath ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenStudyTask(task.id)}
+                          className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-xs text-zinc-300 transition hover:border-emerald-500/50 hover:text-emerald-200"
+                        >
+                          <FileText className="h-3.5 w-3.5 text-emerald-400" />
+                          <span className="max-w-52 truncate">
+                            {extractFileName(task.pdfPath)}
+                          </span>
+                          <span className="text-zinc-500">
+                            · p. {task.pdfLastPage}
+                          </span>
+                        </button>
+                      ) : task.resourceType === "youtube" && task.youtubeUrl ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenStudyTask(task.id)}
+                          className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-xs text-zinc-300 transition hover:border-emerald-500/50 hover:text-emerald-200"
+                        >
+                          <Youtube className="h-3.5 w-3.5 text-emerald-400" />
+                          <span>
+                            {task.youtubeIsPlaylist
+                              ? "YouTube playlist"
+                              : "YouTube video"}
+                          </span>
+                          {task.youtubeLastSeconds > 0 ? (
+                            <span className="font-mono text-zinc-500">
+                              · {formatCountdown(task.youtubeLastSeconds)}
+                            </span>
+                          ) : null}
+                        </button>
+                      ) : null}
                     </div>
 
                     <div className="flex items-center gap-1">
@@ -297,6 +335,15 @@ export function TodayScreen({
                 </div>
 
                 <div className="flex items-center gap-1">
+                  {task.resourceType !== "none" ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenStudyTask(task.id)}
+                      className="rounded-lg px-2 py-1 text-xs font-medium text-emerald-300 transition hover:bg-zinc-800"
+                    >
+                      {task.resourceType === "pdf" ? "Open PDF" : "Watch"}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => onToggleFocus(task)}

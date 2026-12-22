@@ -1,8 +1,13 @@
+use std::io::ErrorKind;
+
 use chrono::Utc;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{ipc::Response as IpcResponse, AppHandle, Emitter, State};
 
-use crate::db::models::{CreateTaskInput, FocusSession, Task, TimerSettings, UpdateTaskInput};
+use crate::db::models::{
+    CreateNoteInput, CreateTaskInput, FocusSession, Note, SoundSettings, Task, TimerSettings,
+    UpdateNoteInput, UpdateTaskInput,
+};
 use crate::db::tasks::today_date_string;
 use crate::timer::{TickOutcome, TimerPhase, TimerSnapshot};
 use crate::{emit_completion_effects, AppState};
@@ -125,6 +130,22 @@ pub fn save_timer_settings(
     };
     let _ = app.emit("timer:state", snap);
     Ok(saved)
+}
+
+#[tauri::command]
+pub fn get_sound_settings(state: State<'_, AppState>) -> Result<SoundSettings, String> {
+    state.db.get_sound_settings().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn save_sound_settings(
+    state: State<'_, AppState>,
+    settings: SoundSettings,
+) -> Result<SoundSettings, String> {
+    state
+        .db
+        .save_sound_settings(&settings)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -285,4 +306,118 @@ pub fn list_recent_sessions(
         .db
         .list_recent_sessions(limit.unwrap_or(20))
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_media_server_url(state: State<'_, AppState>) -> String {
+    state.media_server_url.clone()
+}
+
+#[tauri::command]
+pub fn read_pdf_file(path: String) -> Result<IpcResponse, String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("MISSING:No PDF file path was provided.".into());
+    }
+
+    let bytes = std::fs::read(trimmed).map_err(|err| match err.kind() {
+        ErrorKind::NotFound => {
+            format!("MISSING:Could not find the PDF file at '{trimmed}'. It may have been moved, renamed, or deleted.")
+        }
+        ErrorKind::PermissionDenied => {
+            format!("PERMISSION:LockIn does not have permission to read '{trimmed}'.")
+        }
+        _ => format!("READ_ERROR:Could not open '{trimmed}': {err}"),
+    })?;
+
+    // Basic PDF signature check (%PDF-)
+    if bytes.len() < 5 || !bytes[..bytes.len().min(1024)].windows(5).any(|w| w == b"%PDF-") {
+        return Err("INVALID_PDF:This file does not appear to be a valid PDF document.".into());
+    }
+
+    Ok(IpcResponse::new(bytes))
+}
+
+#[tauri::command]
+pub fn attach_pdf_to_task(
+    state: State<'_, AppState>,
+    task_id: String,
+    pdf_path: String,
+) -> Result<Task, String> {
+    state
+        .db
+        .attach_pdf_to_task(&task_id, &pdf_path)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn update_pdf_progress(
+    state: State<'_, AppState>,
+    task_id: String,
+    last_page: i64,
+    page_goal: Option<i64>,
+) -> Result<Task, String> {
+    state
+        .db
+        .update_pdf_progress(&task_id, last_page, page_goal)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn attach_youtube_to_task(
+    state: State<'_, AppState>,
+    task_id: String,
+    youtube_url: String,
+    youtube_id: String,
+    is_playlist: bool,
+    start_seconds: Option<f64>,
+) -> Result<Task, String> {
+    state
+        .db
+        .attach_youtube_to_task(&task_id, &youtube_url, &youtube_id, is_playlist, start_seconds)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn update_youtube_progress(
+    state: State<'_, AppState>,
+    task_id: String,
+    last_seconds: f64,
+    speed: f64,
+) -> Result<Task, String> {
+    state
+        .db
+        .update_youtube_progress(&task_id, last_seconds, speed)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn clear_task_resource(state: State<'_, AppState>, task_id: String) -> Result<Task, String> {
+    state
+        .db
+        .clear_task_resource(&task_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn list_notes_for_task(state: State<'_, AppState>, task_id: String) -> Result<Vec<Note>, String> {
+    state
+        .db
+        .list_notes_for_task(&task_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn create_note(state: State<'_, AppState>, input: CreateNoteInput) -> Result<Note, String> {
+    state.db.create_note(input).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn update_note(state: State<'_, AppState>, input: UpdateNoteInput) -> Result<Note, String> {
+    state.db.update_note(input).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn delete_note(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    state.db.delete_note(&id).map_err(|e| e.to_string())
 }
