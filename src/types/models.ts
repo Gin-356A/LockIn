@@ -1,0 +1,100 @@
+export type TaskStatus = "todo" | "done" | "archived";
+export type ResourceType = "none" | "pdf" | "youtube";
+export type TimerPhase = "work" | "short_break" | "long_break";
+export type TimerStatus =
+  | "idle"
+  | "running"
+  | "paused"
+  | "awaiting_sleep_decision";
+
+export interface Task {
+  id: string;
+  title: string;
+  firstStep: string;
+  status: TaskStatus;
+  focusDate: string | null;
+  rolloverOfferedOn: string | null;
+  resourceType: ResourceType;
+  pdfPath: string | null;
+  pdfLastPage: number;
+  pdfPageGoal: number | null;
+  youtubeUrl: string | null;
+  youtubeId: string | null;
+  youtubeIsPlaylist: boolean;
+  youtubeLastSeconds: number;
+  youtubeSpeed: number;
+  createdAt: number;
+  updatedAt: number;
+  completedAt: number | null;
+}
+
+export interface CreateTaskInput {
+  title: string;
+  firstStep: string;
+  focusToday?: boolean;
+  resourceType?: ResourceType;
+  pdfPath?: string | null;
+  youtubeUrl?: string | null;
+}
+
+export interface UpdateTaskInput {
+  id: string;
+  title: string;
+  firstStep: string;
+  resourceType?: ResourceType;
+  pdfPath?: string | null;
+  youtubeUrl?: string | null;
+}
+
+export interface TimerSettings {
+  workMinutes: number;
+  shortBreakMinutes: number;
+  longBreakMinutes: number;
+  roundsBeforeLongBreak: number;
+}
+
+export interface TimerSnapshot {
+  status: TimerStatus;
+  phase: TimerPhase;
+  mode: string;
+  taskId: string | null;
+  sessionId: string | null;
+  roundNumber: number;
+  roundsBeforeLongBreak: number;
+  plannedSeconds: number;
+  elapsedSeconds: number;
+  remainingSeconds: number;
+  pendingSleepSeconds: number;
+}
+
+export interface FocusSession {
+  id: string;
+  taskId: string;
+  mode: string;
+  phase: TimerPhase;
+  roundNumber: number;
+  plannedSeconds: number;
+  actualSeconds: number;
+  startedAt: number;
+  endedAt: number | null;
+  status: "running" | "paused" | "completed" | "quit_early";
+  quitReason: string | null;
+  sleepDetectedSeconds: number;
+  sleepCounted: boolean | null;
+  pagesStart: number | null;
+  pagesEnd: number | null;
+}
+
+export interface PlatformInfo {
+  os: string;
+  displayServer: string;
+  isWayland: boolean;
+}
+
+export interface TimerCompletedPayload {
+  sessionId: string;
+  taskId: string;
+  completedPhase: TimerPhase;
+  nextPhase: TimerPhase;
+  actualSeconds: number;
+}

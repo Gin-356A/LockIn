@@ -1,0 +1,86 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Task {
+    pub id: String,
+    pub title: String,
+    pub first_step: String,
+    pub status: String, // "todo" | "done" | "archived"
+    pub focus_date: Option<String>,
+    pub rollover_offered_on: Option<String>,
+    pub resource_type: String, // "none" | "pdf" | "youtube"
+    pub pdf_path: Option<String>,
+    pub pdf_last_page: i64,
+    pub pdf_page_goal: Option<i64>,
+    pub youtube_url: Option<String>,
+    pub youtube_id: Option<String>,
+    pub youtube_is_playlist: bool,
+    pub youtube_last_seconds: f64,
+    pub youtube_speed: f64,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub completed_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateTaskInput {
+    pub title: String,
+    pub first_step: String,
+    pub focus_today: Option<bool>,
+    pub resource_type: Option<String>,
+    pub pdf_path: Option<String>,
+    pub youtube_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateTaskInput {
+    pub id: String,
+    pub title: String,
+    pub first_step: String,
+    pub resource_type: Option<String>,
+    pub pdf_path: Option<String>,
+    pub youtube_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FocusSession {
+    pub id: String,
+    pub task_id: String,
+    pub mode: String,  // "pomodoro" | "five_min"
+    pub phase: String, // "work" | "short_break" | "long_break"
+    pub round_number: i64,
+    pub planned_seconds: i64,
+    pub actual_seconds: i64,
+    pub started_at: i64,
+    pub ended_at: Option<i64>,
+    pub status: String, // "running" | "paused" | "completed" | "quit_early"
+    pub quit_reason: Option<String>,
+    pub sleep_detected_seconds: i64,
+    pub sleep_counted: Option<bool>,
+    pub pages_start: Option<i64>,
+    pub pages_end: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TimerSettings {
+    pub work_minutes: u32,
+    pub short_break_minutes: u32,
+    pub long_break_minutes: u32,
+    pub rounds_before_long_break: u32,
+}
+
+impl Default for TimerSettings {
+    fn default() -> Self {
+        Self {
+            work_minutes: 25,
+            short_break_minutes: 5,
+            long_break_minutes: 15,
+            rounds_before_long_break: 4,
+        }
+    }
+}
