@@ -42,6 +42,9 @@
     "linux": {
       "deb": {
         "section": "utils"
+      },
+      "appimage": {
+        "bundleMediaFramework": true
       }
     },
     "windows": {

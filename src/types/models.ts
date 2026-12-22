@@ -184,6 +184,46 @@ export interface BlockedAppWarningPayload {
   apps: string[];
 }
 
+export interface StudyTopic {
+  id: string;
+  planId: string;
+  title: string;
+  position: number;
+  completed: boolean;
+  completedAt: number | null;
+  linkedTaskId: string | null;
+  createdAt: number;
+}
+
+export interface StudyPlanWithTopics {
+  id: string;
+  title: string;
+  deadline: string | null;
+  notes: string | null;
+  createdAt: number;
+  updatedAt: number;
+  topics: StudyTopic[];
+}
+
+export interface CreateStudyPlanInput {
+  title: string;
+  deadline?: string | null;
+  notes?: string | null;
+  initialTopics?: string[];
+}
+
+export interface UpdateStudyPlanInput {
+  id: string;
+  title: string;
+  deadline?: string | null;
+  notes?: string | null;
+}
+
+export interface SendTopicResult {
+  task: Task;
+  addedToToday: boolean;
+}
+
 export type NoteSourceType = "pdf" | "youtube" | "general";
 
 export interface Note {

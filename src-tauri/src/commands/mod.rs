@@ -6,8 +6,9 @@ use tauri::{ipc::Response as IpcResponse, AppHandle, Emitter, State};
 use tauri_plugin_autostart::ManagerExt as AutostartManagerExt;
 
 use crate::db::models::{
-    AppPreferences, BlockedItem, CreateNoteInput, CreateTaskInput, DailyReviewStats, FocusSession,
-    Note, ParkingLotItem, SoundSettings, Task, TimerSettings, UpdateNoteInput, UpdateTaskInput,
+    AppPreferences, BlockedItem, CreateNoteInput, CreateStudyPlanInput, CreateTaskInput,
+    DailyReviewStats, FocusSession, Note, ParkingLotItem, SoundSettings, StudyPlanWithTopics,
+    StudyTopic, Task, TimerSettings, UpdateNoteInput, UpdateStudyPlanInput, UpdateTaskInput,
 };
 use crate::db::tasks::today_date_string;
 use crate::timer::{TickOutcome, TimerPhase, TimerSnapshot};
@@ -738,4 +739,106 @@ pub fn delete_all_data(app: AppHandle, state: State<'_, AppState>) -> Result<(),
     let _ = app.emit("timer:state", snap.clone());
     update_tray_status(&app, &snap);
     Ok(())
+}
+
+// --- Study Plans (Topics + Deadlines) ---
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SendTopicResult {
+    pub task: Task,
+    pub added_to_today: bool,
+}
+
+#[tauri::command]
+pub fn list_study_plans(state: State<'_, AppState>) -> Result<Vec<StudyPlanWithTopics>, String> {
+    state.db.list_study_plans().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn create_study_plan(
+    state: State<'_, AppState>,
+    input: CreateStudyPlanInput,
+) -> Result<StudyPlanWithTopics, String> {
+    state
+        .db
+        .create_study_plan(input)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn update_study_plan(
+    state: State<'_, AppState>,
+    input: UpdateStudyPlanInput,
+) -> Result<StudyPlanWithTopics, String> {
+    state
+        .db
+        .update_study_plan(input)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn delete_study_plan(state: State<'_, AppState>, plan_id: String) -> Result<(), String> {
+    state
+        .db
+        .delete_study_plan(&plan_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn add_study_topics(
+    state: State<'_, AppState>,
+    plan_id: String,
+    titles: Vec<String>,
+) -> Result<StudyPlanWithTopics, String> {
+    state
+        .db
+        .add_study_topics(&plan_id, &titles)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn toggle_study_topic(
+    state: State<'_, AppState>,
+    topic_id: String,
+) -> Result<StudyTopic, String> {
+    state
+        .db
+        .toggle_study_topic(&topic_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn delete_study_topic(state: State<'_, AppState>, topic_id: String) -> Result<(), String> {
+    state
+        .db
+        .delete_study_topic(&topic_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn send_topic_to_today(
+    state: State<'_, AppState>,
+    topic_id: String,
+    first_step: String,
+) -> Result<SendTopicResult, String> {
+    let today = today_date_string();
+    let (task, added_to_today) = state
+        .db
+        .send_topic_to_today(&topic_id, &first_step, &today)
+        .map_err(|e| e.to_string())?;
+    if added_to_today {
+        if let Ok(mut nudge) = state.nudge.lock() {
+            nudge.arm(
+                task.id.clone(),
+                task.title.clone(),
+                task.first_step.clone(),
+                Utc::now().timestamp_millis(),
+            );
+        }
+    }
+    Ok(SendTopicResult {
+        task,
+        added_to_today,
+    })
 }

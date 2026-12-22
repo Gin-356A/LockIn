@@ -215,4 +215,48 @@ pub struct FullExportBundle {
     pub timer_settings: TimerSettings,
     pub sound_settings: SoundSettings,
     pub app_preferences: AppPreferences,
+    pub study_plans: Vec<StudyPlanWithTopics>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct StudyTopic {
+    pub id: String,
+    pub plan_id: String,
+    pub title: String,
+    pub position: i64,
+    pub completed: bool,
+    pub completed_at: Option<i64>,
+    pub linked_task_id: Option<String>,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct StudyPlanWithTopics {
+    pub id: String,
+    pub title: String,
+    pub deadline: Option<String>, // YYYY-MM-DD
+    pub notes: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub topics: Vec<StudyTopic>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateStudyPlanInput {
+    pub title: String,
+    pub deadline: Option<String>,
+    pub notes: Option<String>,
+    pub initial_topics: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateStudyPlanInput {
+    pub id: String,
+    pub title: String,
+    pub deadline: Option<String>,
+    pub notes: Option<String>,
 }

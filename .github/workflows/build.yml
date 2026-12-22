@@ -22,9 +22,11 @@ jobs:
             artifact_name: lockin-ubuntu-deb
             artifact_path: src-tauri/target/release/bundle/deb/*.deb
           - platform: windows-latest
-            bundles: nsis
-            artifact_name: lockin-windows-installer
-            artifact_path: src-tauri/target/release/bundle/nsis/*.exe
+            bundles: nsis,msi
+            artifact_name: lockin-windows-installers
+            artifact_path: |
+              src-tauri/target/release/bundle/nsis/*.exe
+              src-tauri/target/release/bundle/msi/*.msi
 
     runs-on: ${{ matrix.platform }}
     env:
@@ -47,7 +49,7 @@ jobs:
         with:
           workspaces: "./src-tauri -> target"
 
-      - name: Install Ubuntu build headers (lean, no runtime codecs)
+      - name: Install Ubuntu build headers (lean)
         if: matrix.platform == 'ubuntu-22.04'
         env:
           DEBIAN_FRONTEND: noninteractive
@@ -69,7 +71,7 @@ jobs:
           npm test
           npm run build
 
-      - name: Run Rust database & timer tests
+      - name: Run Rust database, timer & guard tests
         working-directory: src-tauri
         run: cargo test --lib
 

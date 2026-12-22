@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BarChart3,
   BookOpen,
+  CalendarDays,
   CheckSquare,
+  Download,
   NotebookPen,
   Settings,
   ShieldAlert,
@@ -22,6 +24,11 @@ import { ambientAudio, type AmbientTrack } from "./lib/ambientAudio";
 import { sounds } from "./lib/sound";
 import { api, isTauriRuntime } from "./lib/tauri";
 import { formatCountdown, formatStudyHours, phaseLabel } from "./lib/time";
+import {
+  checkForAppUpdate,
+  installAppUpdate,
+  type UpdateCheckResult,
+} from "./lib/updater";
 import { parseYouTubeUrl } from "./lib/youtube";
 import { FocusScreen } from "./screens/FocusScreen";
 import { ParkingLotScreen } from "./screens/ParkingLotScreen";
@@ -29,12 +36,14 @@ import { PdfStudyScreen } from "./screens/PdfStudyScreen";
 import { ReviewScreen } from "./screens/ReviewScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { StudyHubScreen } from "./screens/StudyHubScreen";
+import { StudyPlansScreen } from "./screens/StudyPlansScreen";
 import { TodayScreen } from "./screens/TodayScreen";
 import { YouTubeStudyScreen } from "./screens/YouTubeStudyScreen";
 import type {
   AppPreferences,
   BlockedItem,
   BlockedKind,
+  CreateStudyPlanInput,
   CreateTaskInput,
   DailyReviewStats,
   FocusSession,
@@ -45,14 +54,23 @@ import type {
   PlatformInfo,
   ShortcutRegistrationStatus,
   SoundSettings,
+  StudyPlanWithTopics,
   Task,
   TimerPhase,
   TimerSettings,
   TimerSnapshot,
+  UpdateStudyPlanInput,
   UpdateTaskInput,
 } from "./types/models";
 
-type Screen = "today" | "focus" | "study" | "parking" | "review" | "settings";
+type Screen =
+  | "today"
+  | "plans"
+  | "focus"
+  | "study"
+  | "parking"
+  | "review"
+  | "settings";
 
 const DEFAULT_SETTINGS: TimerSettings = {
   workMinutes: 25,
@@ -122,6 +140,11 @@ export function App() {
   const [blockedItems, setBlockedItems] = useState<BlockedItem[]>([]);
   const [guardInfo, setGuardInfo] = useState<GuardConnectionInfo | null>(null);
   const [warnedApps, setWarnedApps] = useState<string[]>([]);
+  const [studyPlans, setStudyPlans] = useState<StudyPlanWithTopics[]>([]);
+  const [availableUpdate, setAvailableUpdate] =
+    useState<UpdateCheckResult | null>(null);
+  const [updatingProgress, setUpdatingProgress] = useState<number | null>(null);
+  const checkedUpdatesOnBootRef = useRef(false);
 
   const [ambientTrack, setAmbientTrack] = useState<AmbientTrack>("off");
   const [ambientVolume, setAmbientVolume] = useState<number>(() => {
@@ -206,6 +229,7 @@ export function App() {
         blocked,
         guard,
         autostart,
+        plans,
       ] = await Promise.all([
         api.getTodayDate(),
         api.listTasks(),
@@ -222,6 +246,7 @@ export function App() {
         api.listBlockedItems(),
         api.getGuardConnectionInfo(),
         api.getAutostartEnabled().catch(() => false),
+        api.listStudyPlans(),
       ]);
 
       setTodayDate(today);
@@ -239,6 +264,16 @@ export function App() {
       setBlockedItems(blocked);
       setGuardInfo(guard);
       setAutostartEnabled(autostart);
+      setStudyPlans(plans);
+
+      if (prefs.autoCheckUpdates && !checkedUpdatesOnBootRef.current) {
+        checkedUpdatesOnBootRef.current = true;
+        void checkForAppUpdate().then((res) => {
+          if (res.status === "available") {
+            setAvailableUpdate(res);
+          }
+        });
+      }
 
       setSelectedTaskId((prev) => {
         if (timerState.taskId) return timerState.taskId;
@@ -466,14 +501,16 @@ export function App() {
       if (event.key === "1") {
         setScreen("today");
       } else if (event.key === "2") {
-        setScreen("focus");
+        setScreen("plans");
       } else if (event.key === "3") {
-        setScreen("study");
+        setScreen("focus");
       } else if (event.key === "4") {
-        setScreen("parking");
+        setScreen("study");
       } else if (event.key === "5") {
-        setScreen("review");
+        setScreen("parking");
       } else if (event.key === "6") {
+        setScreen("review");
+      } else if (event.key === "7") {
         setScreen("settings");
       } else if (event.key === "p" || event.key === "P") {
         event.preventDefault();
@@ -777,6 +814,58 @@ export function App() {
     await refreshData();
   };
 
+  const handleCreateStudyPlan = async (input: CreateStudyPlanInput) => {
+    await api.createStudyPlan(input);
+    setStudyPlans(await api.listStudyPlans());
+  };
+
+  const handleUpdateStudyPlan = async (input: UpdateStudyPlanInput) => {
+    await api.updateStudyPlan(input);
+    setStudyPlans(await api.listStudyPlans());
+  };
+
+  const handleDeleteStudyPlan = async (planId: string) => {
+    await api.deleteStudyPlan(planId);
+    setStudyPlans(await api.listStudyPlans());
+  };
+
+  const handleAddStudyTopics = async (planId: string, titles: string[]) => {
+    await api.addStudyTopics(planId, titles);
+    setStudyPlans(await api.listStudyPlans());
+  };
+
+  const handleToggleStudyTopic = async (topicId: string) => {
+    const toggled = await api.toggleStudyTopic(topicId);
+    if (toggled.completed) {
+      sounds.taskComplete(soundSettingsRef.current);
+    }
+    setStudyPlans(await api.listStudyPlans());
+  };
+
+  const handleDeleteStudyTopic = async (topicId: string) => {
+    await api.deleteStudyTopic(topicId);
+    setStudyPlans(await api.listStudyPlans());
+  };
+
+  const handleSendTopicToToday = async (topicId: string, firstStep: string) => {
+    const res = await api.sendTopicToToday(topicId, firstStep);
+    await refreshData();
+    return res;
+  };
+
+  const handleInstallUpdate = async () => {
+    if (!availableUpdate?.update) return;
+    setUpdatingProgress(0);
+    try {
+      await installAppUpdate(availableUpdate.update, setUpdatingProgress);
+    } catch (err) {
+      setUpdatingProgress(null);
+      setErrorMessage(
+        `Update failed: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  };
+
   const navItems: {
     id: Screen;
     label: string;
@@ -785,17 +874,18 @@ export function App() {
     icon: typeof CheckSquare;
   }[] = [
     { id: "today", label: "Today", keyHint: "1", icon: CheckSquare },
-    { id: "focus", label: "Focus", keyHint: "2", icon: Timer },
-    { id: "study", label: "Study", keyHint: "3", icon: BookOpen },
+    { id: "plans", label: "Plans", keyHint: "2", icon: CalendarDays },
+    { id: "focus", label: "Focus", keyHint: "3", icon: Timer },
+    { id: "study", label: "Study", keyHint: "4", icon: BookOpen },
     {
       id: "parking",
       label: "Mind Dump",
-      keyHint: "4",
+      keyHint: "5",
       badge: unreviewedParkingCount || undefined,
       icon: NotebookPen,
     },
-    { id: "review", label: "Review", keyHint: "5", icon: BarChart3 },
-    { id: "settings", label: "Settings", keyHint: "6", icon: Settings },
+    { id: "review", label: "Review", keyHint: "6", icon: BarChart3 },
+    { id: "settings", label: "Settings", keyHint: "7", icon: Settings },
   ];
 
   return (
@@ -953,6 +1043,42 @@ export function App() {
           </div>
         ) : null}
 
+        {/* Signed update available banner */}
+        {availableUpdate?.status === "available" ? (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 border-b border-sage/40 bg-sage/10 px-6 py-2 text-xs text-ink"
+          >
+            <span className="flex items-center gap-2">
+              <Download className="h-3.5 w-3.5 text-sage" />
+              LockIn{" "}
+              <strong className="font-mono font-semibold">
+                v{availableUpdate.version}
+              </strong>{" "}
+              is ready to install.
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={updatingProgress !== null}
+                onClick={() => void handleInstallUpdate()}
+                className="rounded-md bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-50"
+              >
+                {updatingProgress !== null
+                  ? `Updating… ${updatingProgress}%`
+                  : "Update & restart"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAvailableUpdate(null)}
+                className="text-ink-muted underline underline-offset-2 hover:text-ink"
+              >
+                Later
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         {/* Gentle Distraction Guard warning (never force-closes apps) */}
         {warnedApps.length > 0 ? (
           <div
@@ -1039,6 +1165,18 @@ export function App() {
               onDeleteTask={(id) => void handleDeleteTask(id)}
               onStartFocusWithTask={handleStartFocusWithTask}
               onOpenStudyTask={handleOpenStudyTask}
+            />
+          ) : screen === "plans" ? (
+            <StudyPlansScreen
+              todayDate={todayDate}
+              plans={studyPlans}
+              onCreatePlan={handleCreateStudyPlan}
+              onUpdatePlan={handleUpdateStudyPlan}
+              onDeletePlan={handleDeleteStudyPlan}
+              onAddTopics={handleAddStudyTopics}
+              onToggleTopic={handleToggleStudyTopic}
+              onDeleteTopic={handleDeleteStudyTopic}
+              onSendTopicToToday={handleSendTopicToToday}
             />
           ) : screen === "focus" ? (
             <FocusScreen

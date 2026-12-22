@@ -189,7 +189,13 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
+            // Enable signed in-app updater whenever release updater config (pubkey + endpoints) is present.
+            if app.config().plugins.0.contains_key("updater") {
+                app.handle()
+                    .plugin(tauri_plugin_updater::Builder::new().build())?;
+            }
             let app_dir = app
                 .path()
                 .app_data_dir()
@@ -385,6 +391,14 @@ pub fn run() {
             commands::set_autostart_enabled,
             commands::export_all_data_to_file,
             commands::delete_all_data,
+            commands::list_study_plans,
+            commands::create_study_plan,
+            commands::update_study_plan,
+            commands::delete_study_plan,
+            commands::add_study_topics,
+            commands::toggle_study_topic,
+            commands::delete_study_topic,
+            commands::send_topic_to_today,
         ])
         .run(tauri::generate_context!())
         .expect("error while running LockIn");

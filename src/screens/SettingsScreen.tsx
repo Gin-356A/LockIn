@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { ModalDialog } from "../components/ModalDialog";
 import { sounds, TONE_OPTIONS } from "../lib/sound";
+import { checkForAppUpdate, installAppUpdate } from "../lib/updater";
 import type {
   AppPreferences,
   BlockedItem,
@@ -94,6 +95,8 @@ export function SettingsScreen({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateMsg, setUpdateMsg] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -446,6 +449,64 @@ export function SettingsScreen({
               />
             </label>
           </div>
+
+          {/* Automatic Updates */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4">
+            <label className="flex cursor-pointer items-center gap-3">
+              <input
+                type="checkbox"
+                checked={appPrefs.autoCheckUpdates}
+                onChange={(e) =>
+                  void onSaveAppPrefs({
+                    ...appPrefs,
+                    autoCheckUpdates: e.target.checked,
+                  })
+                }
+                className="h-4 w-4"
+              />
+              <div>
+                <p className="text-xs font-medium text-ink">
+                  Automatic updates (GitHub Releases)
+                </p>
+                <p className="text-[11px] text-ink-faint">
+                  Checks for signed updates on startup (Windows &amp; Ubuntu
+                  AppImage). Turn off to stay 100% offline.
+                </p>
+              </div>
+            </label>
+
+            <button
+              type="button"
+              disabled={checkingUpdate}
+              onClick={async () => {
+                setCheckingUpdate(true);
+                setUpdateMsg(null);
+                const res = await checkForAppUpdate();
+                setCheckingUpdate(false);
+                if (res.status === "available" && res.update) {
+                  setUpdateMsg(`Installing LockIn v${res.version}…`);
+                  try {
+                    await installAppUpdate(res.update);
+                  } catch (err) {
+                    setUpdateMsg(
+                      `Update failed: ${err instanceof Error ? err.message : String(err)}`
+                    );
+                  }
+                } else {
+                  setUpdateMsg(res.message ?? "No updates found.");
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-desk px-3 py-1.5 text-xs font-medium text-ink hover:border-accent hover:text-accent disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${checkingUpdate ? "animate-spin" : ""}`}
+              />
+              {checkingUpdate ? "Checking…" : "Check now"}
+            </button>
+          </div>
+          {updateMsg ? (
+            <p className="text-xs text-ink-muted">{updateMsg}</p>
+          ) : null}
         </section>
 
         {/* Shortcuts & Honest Wayland Workaround */}

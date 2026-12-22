@@ -156,13 +156,16 @@ impl Database {
             timer_settings: self.get_timer_settings()?,
             sound_settings: self.get_sound_settings()?,
             app_preferences: self.get_app_preferences()?,
+            study_plans: self.list_study_plans()?,
         })
     }
 
     pub fn delete_all_data(&self) -> Result<(), DbError> {
         self.with_conn(|conn| {
             conn.execute_batch(
-                "DELETE FROM notes;
+                "DELETE FROM study_topics;
+                 DELETE FROM study_plans;
+                 DELETE FROM notes;
                  DELETE FROM parking_lot_items;
                  DELETE FROM focus_sessions;
                  DELETE FROM blocked_items;

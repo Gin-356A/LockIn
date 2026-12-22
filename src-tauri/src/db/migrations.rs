@@ -93,6 +93,32 @@ const MIGRATIONS: &[Migration] = &[Migration {
             value       TEXT NOT NULL
         );
     "#,
+},
+Migration {
+    version: 2,
+    sql: r#"
+        CREATE TABLE IF NOT EXISTS study_plans (
+            id          TEXT PRIMARY KEY,
+            title       TEXT NOT NULL,
+            deadline    TEXT,
+            notes       TEXT,
+            created_at  INTEGER NOT NULL,
+            updated_at  INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS study_topics (
+            id              TEXT PRIMARY KEY,
+            plan_id         TEXT NOT NULL REFERENCES study_plans(id) ON DELETE CASCADE,
+            title           TEXT NOT NULL,
+            position        INTEGER NOT NULL DEFAULT 0,
+            completed       INTEGER NOT NULL DEFAULT 0,
+            completed_at    INTEGER,
+            linked_task_id  TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+            created_at      INTEGER NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_study_topics_plan ON study_topics(plan_id, position);
+    "#,
 }];
 
 pub fn run_migrations(conn: &mut Connection) -> Result<i64, DbError> {

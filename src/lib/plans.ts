@@ -1,0 +1,63 @@
+export function daysBetweenIso(fromIso: string, toIso: string): number {
+  const [fy, fm, fd] = fromIso.split("-").map(Number);
+  const [ty, tm, td] = toIso.split("-").map(Number);
+  const fromUtc = Date.UTC(fy, fm - 1, fd);
+  const toUtc = Date.UTC(ty, tm - 1, td);
+  return Math.round((toUtc - fromUtc) / 86_400_000);
+}
+
+export function formatShortDate(isoDate: string): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  if (!y || !m || !d) return isoDate;
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+}
+
+export function describePlanPace(
+  remainingTopics: number,
+  deadlineIso: string | null,
+  todayIso: string
+): string {
+  if (remainingTopics <= 0) {
+    return "All topics covered";
+  }
+  if (!deadlineIso) {
+    return `${remainingTopics} topic${remainingTopics === 1 ? "" : "s"} left`;
+  }
+
+  const daysLeft = daysBetweenIso(todayIso, deadlineIso);
+  if (daysLeft < 0) {
+    return `${remainingTopics} topic${remainingTopics === 1 ? "" : "s"} left · past ${formatShortDate(deadlineIso)}`;
+  }
+  if (daysLeft === 0) {
+    return `Due today · ${remainingTopics} topic${remainingTopics === 1 ? "" : "s"} left`;
+  }
+  if (daysLeft === 1) {
+    return `Due tomorrow · ${remainingTopics} topic${remainingTopics === 1 ? "" : "s"} left`;
+  }
+
+  const perDay = remainingTopics / daysLeft;
+  if (perDay >= 1) {
+    const rounded = Math.ceil(perDay);
+    return `${daysLeft} days left · ~${rounded} topic${rounded === 1 ? "" : "s"}/day`;
+  }
+  const everyDays = Math.max(2, Math.floor(daysLeft / remainingTopics));
+  return `${daysLeft} days left · ~1 topic every ${everyDays} days`;
+}
+
+export function buildMonthGrid(year: number, monthIndex: number): (string | null)[] {
+  const firstDayOfWeek = new Date(year, monthIndex, 1).getDay(); // 0=Sun
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const cells: (string | null)[] = [];
+
+  for (let i = 0; i < firstDayOfWeek; i++) {
+    cells.push(null);
+  }
+  const mm = String(monthIndex + 1).padStart(2, "0");
+  for (let day = 1; day <= daysInMonth; day++) {
+    cells.push(`${year}-${mm}-${String(day).padStart(2, "0")}`);
+  }
+  return cells;
+}

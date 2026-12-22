@@ -8,6 +8,7 @@ import type {
   BlockedItem,
   BlockedKind,
   CreateNoteInput,
+  CreateStudyPlanInput,
   CreateTaskInput,
   DailyReviewStats,
   FocusSession,
@@ -16,14 +17,18 @@ import type {
   NudgeEventPayload,
   ParkingLotItem,
   PlatformInfo,
+  SendTopicResult,
   ShortcutRegistrationStatus,
   SoundSettings,
+  StudyPlanWithTopics,
+  StudyTopic,
   Task,
   TimerCompletedPayload,
   TimerPhase,
   TimerSettings,
   TimerSnapshot,
   UpdateNoteInput,
+  UpdateStudyPlanInput,
   UpdateTaskInput,
 } from "../types/models";
 
@@ -204,6 +209,22 @@ export const api = {
 
   onTrayOpenParkingLot: (handler: () => void): Promise<UnlistenFn> =>
     listen<void>("tray:open-parking-lot", () => handler()),
+
+  listStudyPlans: () => invoke<StudyPlanWithTopics[]>("list_study_plans"),
+  createStudyPlan: (input: CreateStudyPlanInput) =>
+    invoke<StudyPlanWithTopics>("create_study_plan", { input }),
+  updateStudyPlan: (input: UpdateStudyPlanInput) =>
+    invoke<StudyPlanWithTopics>("update_study_plan", { input }),
+  deleteStudyPlan: (planId: string) =>
+    invoke<void>("delete_study_plan", { planId }),
+  addStudyTopics: (planId: string, titles: string[]) =>
+    invoke<StudyPlanWithTopics>("add_study_topics", { planId, titles }),
+  toggleStudyTopic: (topicId: string) =>
+    invoke<StudyTopic>("toggle_study_topic", { topicId }),
+  deleteStudyTopic: (topicId: string) =>
+    invoke<void>("delete_study_topic", { topicId }),
+  sendTopicToToday: (topicId: string, firstStep: string) =>
+    invoke<SendTopicResult>("send_topic_to_today", { topicId, firstStep }),
 
   onTimerState: (handler: (snapshot: TimerSnapshot) => void): Promise<UnlistenFn> =>
     listen<TimerSnapshot>("timer:state", (event) => handler(event.payload)),

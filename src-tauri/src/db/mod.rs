@@ -9,6 +9,7 @@ pub mod migrations;
 pub mod models;
 pub mod notes;
 pub mod parking_lot;
+pub mod plans;
 pub mod sessions;
 pub mod settings;
 pub mod tasks;
@@ -90,14 +91,14 @@ mod tests {
     #[test]
     fn migrations_are_idempotent() {
         let db = Database::open_in_memory().expect("open in-memory db");
-        assert_eq!(db.current_schema_version().unwrap(), 1);
+        assert_eq!(db.current_schema_version().unwrap(), 2);
 
         // Running migrations again should not error or bump version unexpectedly
         {
             let mut guard = db.conn.lock().unwrap();
             let v = migrations::run_migrations(&mut guard).unwrap();
-            assert_eq!(v, 1);
+            assert_eq!(v, 2);
         }
-        assert_eq!(db.current_schema_version().unwrap(), 1);
+        assert_eq!(db.current_schema_version().unwrap(), 2);
     }
 }
