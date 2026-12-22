@@ -7,6 +7,8 @@
     "core:default",
     "notification:default",
     "dialog:default",
-    "opener:default"
+    "opener:default",
+    "autostart:default",
+    "global-shortcut:default"
   ]
 }

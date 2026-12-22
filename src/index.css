@@ -25,6 +25,26 @@
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-desk: #f6f3ec;
+  --color-rail: #eeeadf;
+  --color-surface: #fcfaf5;
+  --color-surface-2: #ebe6da;
+  --color-line: #ded8ca;
+  --color-line-strong: #c8c0af;
+  --color-ink: #1e1c18;
+  --color-ink-muted: #5c574d;
+  --color-ink-faint: #878073;
+  --color-accent: #b37a27;
+  --color-accent-hover: #9b661c;
+  --color-accent-ink: #fcfaf5;
+  --color-sage: #487857;
+  accent-color: #b37a27;
+  --scrollbar-track: #f6f3ec;
+  --scrollbar-thumb: #c8c0af;
+}
+
 @supports not (scrollbar-color: auto) {
   * {
     scrollbar-width: auto;

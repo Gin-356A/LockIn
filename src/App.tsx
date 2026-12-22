@@ -4,6 +4,8 @@ import {
   BookOpen,
   CheckSquare,
   NotebookPen,
+  Settings,
+  ShieldAlert,
   SlidersHorizontal,
   Timer,
   Zap,
@@ -25,17 +27,23 @@ import { FocusScreen } from "./screens/FocusScreen";
 import { ParkingLotScreen } from "./screens/ParkingLotScreen";
 import { PdfStudyScreen } from "./screens/PdfStudyScreen";
 import { ReviewScreen } from "./screens/ReviewScreen";
+import { SettingsScreen } from "./screens/SettingsScreen";
 import { StudyHubScreen } from "./screens/StudyHubScreen";
 import { TodayScreen } from "./screens/TodayScreen";
 import { YouTubeStudyScreen } from "./screens/YouTubeStudyScreen";
 import type {
+  AppPreferences,
+  BlockedItem,
+  BlockedKind,
   CreateTaskInput,
   DailyReviewStats,
   FocusSession,
+  GuardConnectionInfo,
   Note,
   NudgeEventPayload,
   ParkingLotItem,
   PlatformInfo,
+  ShortcutRegistrationStatus,
   SoundSettings,
   Task,
   TimerPhase,
@@ -44,7 +52,7 @@ import type {
   UpdateTaskInput,
 } from "./types/models";
 
-type Screen = "today" | "focus" | "study" | "parking" | "review";
+type Screen = "today" | "focus" | "study" | "parking" | "review" | "settings";
 
 const DEFAULT_SETTINGS: TimerSettings = {
   workMinutes: 25,
@@ -57,6 +65,12 @@ const DEFAULT_SOUND_SETTINGS: SoundSettings = {
   enabled: true,
   tone: "bell",
   volume: 70,
+};
+
+const DEFAULT_APP_PREFS: AppPreferences = {
+  theme: "dark",
+  parkingLotShortcut: "CommandOrControl+Shift+P",
+  autoCheckUpdates: true,
 };
 
 const DEFAULT_TIMER: TimerSnapshot = {
@@ -101,6 +115,13 @@ export function App() {
   const [parkingItems, setParkingItems] = useState<ParkingLotItem[]>([]);
   const [reviewStats, setReviewStats] = useState<DailyReviewStats | null>(null);
   const [platformInfo, setPlatformInfo] = useState<PlatformInfo | null>(null);
+  const [appPrefs, setAppPrefs] = useState<AppPreferences>(DEFAULT_APP_PREFS);
+  const [autostartEnabled, setAutostartEnabled] = useState(false);
+  const [shortcutStatus, setShortcutStatus] =
+    useState<ShortcutRegistrationStatus | null>(null);
+  const [blockedItems, setBlockedItems] = useState<BlockedItem[]>([]);
+  const [guardInfo, setGuardInfo] = useState<GuardConnectionInfo | null>(null);
+  const [warnedApps, setWarnedApps] = useState<string[]>([]);
 
   const [ambientTrack, setAmbientTrack] = useState<AmbientTrack>("off");
   const [ambientVolume, setAmbientVolume] = useState<number>(() => {
@@ -134,6 +155,11 @@ export function App() {
       ambientAudio.stop();
     };
   }, [ambientVolume]);
+
+  // Apply Dark / Light theme cleanly to :root
+  useEffect(() => {
+    document.documentElement.dataset.theme = appPrefs.theme;
+  }, [appPrefs.theme]);
 
   const handleAmbientTrack = (next: AmbientTrack) => {
     setAmbientTrack(next);
@@ -175,6 +201,11 @@ export function App() {
         parking,
         stats,
         platform,
+        prefs,
+        shortcut,
+        blocked,
+        guard,
+        autostart,
       ] = await Promise.all([
         api.getTodayDate(),
         api.listTasks(),
@@ -186,6 +217,11 @@ export function App() {
         api.listParkingLotItems(),
         api.getDailyReviewStats(),
         api.getPlatformInfo(),
+        api.getAppPreferences(),
+        api.getShortcutStatus(),
+        api.listBlockedItems(),
+        api.getGuardConnectionInfo(),
+        api.getAutostartEnabled().catch(() => false),
       ]);
 
       setTodayDate(today);
@@ -198,6 +234,11 @@ export function App() {
       setParkingItems(parking);
       setReviewStats(stats);
       setPlatformInfo(platform);
+      setAppPrefs(prefs);
+      setShortcutStatus(shortcut);
+      setBlockedItems(blocked);
+      setGuardInfo(guard);
+      setAutostartEnabled(autostart);
 
       setSelectedTaskId((prev) => {
         if (timerState.taskId) return timerState.taskId;
@@ -247,10 +288,15 @@ export function App() {
     let unlistenState: (() => void) | undefined;
     let unlistenCompleted: (() => void) | undefined;
     let unlistenNudge: (() => void) | undefined;
+    let unlistenGuard: (() => void) | undefined;
+    let unlistenTrayPark: (() => void) | undefined;
 
     void api
       .onTimerState((snap) => {
         setTimer(snap);
+        if (snap.status !== "running" || snap.phase !== "work") {
+          setWarnedApps([]);
+        }
       })
       .then((fn) => {
         unlistenState = fn;
@@ -291,10 +337,28 @@ export function App() {
         unlistenNudge = fn;
       });
 
+    void api
+      .onGuardAppWarning((payload) => {
+        setWarnedApps(payload.apps);
+      })
+      .then((fn) => {
+        unlistenGuard = fn;
+      });
+
+    void api
+      .onTrayOpenParkingLot(() => {
+        setParkingModalOpen(true);
+      })
+      .then((fn) => {
+        unlistenTrayPark = fn;
+      });
+
     return () => {
       unlistenState?.();
       unlistenCompleted?.();
       unlistenNudge?.();
+      unlistenGuard?.();
+      unlistenTrayPark?.();
     };
   }, [inTauri, refreshReviewAndSessions]);
 
@@ -409,6 +473,8 @@ export function App() {
         setScreen("parking");
       } else if (event.key === "5") {
         setScreen("review");
+      } else if (event.key === "6") {
+        setScreen("settings");
       } else if (event.key === "p" || event.key === "P") {
         event.preventDefault();
         setParkingModalOpen(true);
@@ -660,6 +726,57 @@ export function App() {
     setParkingItems(await api.listParkingLotItems());
   };
 
+  const handleSaveAppPrefs = async (next: AppPreferences) => {
+    const saved = await api.saveAppPreferences(next);
+    setAppPrefs(saved);
+    setShortcutStatus(await api.getShortcutStatus());
+  };
+
+  const handleToggleAutostart = async (enabled: boolean) => {
+    const result = await api.setAutostartEnabled(enabled);
+    setAutostartEnabled(result);
+  };
+
+  const handleAddBlockedItem = async (kind: BlockedKind, value: string) => {
+    await api.addBlockedItem(kind, value);
+    setBlockedItems(await api.listBlockedItems());
+  };
+
+  const handleToggleBlockedItem = async (id: string, enabled: boolean) => {
+    await api.toggleBlockedItem(id, enabled);
+    setBlockedItems(await api.listBlockedItems());
+  };
+
+  const handleDeleteBlockedItem = async (id: string) => {
+    await api.deleteBlockedItem(id);
+    setBlockedItems(await api.listBlockedItems());
+  };
+
+  const handleSnoozeWarnedApps = async () => {
+    for (const appName of warnedApps) {
+      await api.snoozeBlockedApp(appName);
+    }
+    setWarnedApps([]);
+  };
+
+  const handleRegenerateToken = async () => {
+    setGuardInfo(await api.regenerateGuardToken());
+  };
+
+  const handleExportData = async (): Promise<string | null> => {
+    const path = await api.pickExportPath();
+    if (!path) return null;
+    return api.exportAllDataToFile(path);
+  };
+
+  const handleDeleteAllData = async () => {
+    await api.deleteAllData();
+    setWarnedApps([]);
+    setCompletionBanner(null);
+    setNudgeBanner(null);
+    await refreshData();
+  };
+
   const navItems: {
     id: Screen;
     label: string;
@@ -678,6 +795,7 @@ export function App() {
       icon: NotebookPen,
     },
     { id: "review", label: "Review", keyHint: "5", icon: BarChart3 },
+    { id: "settings", label: "Settings", keyHint: "6", icon: Settings },
   ];
 
   return (
@@ -835,6 +953,31 @@ export function App() {
           </div>
         ) : null}
 
+        {/* Gentle Distraction Guard warning (never force-closes apps) */}
+        {warnedApps.length > 0 ? (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 border-b border-accent/40 bg-accent/10 px-6 py-2.5 text-xs text-ink"
+          >
+            <span className="flex items-center gap-2">
+              <ShieldAlert className="h-4 w-4 shrink-0 text-accent" />
+              Heads up:{" "}
+              <strong className="font-semibold">
+                {warnedApps.join(", ")}
+              </strong>{" "}
+              is running during your focus session. LockIn won&apos;t close it
+              for you — close it if it&apos;s distracting, or dismiss.
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleSnoozeWarnedApps()}
+              className="rounded-md border border-line-strong bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:border-accent"
+            >
+              Dismiss for this session
+            </button>
+          </div>
+        ) : null}
+
         {/* Gentle 10-minute start nudge banner */}
         {nudgeBanner ? (
           <div
@@ -939,6 +1082,26 @@ export function App() {
             <ReviewScreen
               stats={reviewStats}
               onStartFocus={() => setScreen("focus")}
+            />
+          ) : screen === "settings" ? (
+            <SettingsScreen
+              timerSettings={settings}
+              soundSettings={soundSettings}
+              appPrefs={appPrefs}
+              autostartEnabled={autostartEnabled}
+              shortcutStatus={shortcutStatus}
+              platformInfo={platformInfo}
+              blockedItems={blockedItems}
+              guardInfo={guardInfo}
+              onSaveTimerAndSound={handleSaveTimerSettings}
+              onSaveAppPrefs={handleSaveAppPrefs}
+              onToggleAutostart={handleToggleAutostart}
+              onAddBlockedItem={handleAddBlockedItem}
+              onToggleBlockedItem={handleToggleBlockedItem}
+              onDeleteBlockedItem={handleDeleteBlockedItem}
+              onRegenerateToken={handleRegenerateToken}
+              onExportData={handleExportData}
+              onDeleteAllData={handleDeleteAllData}
             />
           ) : activeStudyTask?.resourceType === "pdf" ? (
             <PdfStudyScreen

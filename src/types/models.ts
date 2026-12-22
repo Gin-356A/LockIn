@@ -152,6 +152,38 @@ export interface DailyReviewStats {
   last7Days: DayFocusSummary[];
 }
 
+export type BlockedKind = "app" | "website";
+
+export interface BlockedItem {
+  id: string;
+  kind: BlockedKind;
+  value: string;
+  enabled: boolean;
+  createdAt: number;
+}
+
+export interface GuardConnectionInfo {
+  endpointUrl: string;
+  pairingToken: string;
+}
+
+export interface AppPreferences {
+  theme: "dark" | "light";
+  parkingLotShortcut: string;
+  autoCheckUpdates: boolean;
+}
+
+export interface ShortcutRegistrationStatus {
+  registered: boolean;
+  shortcut: string;
+  isWayland: boolean;
+  message: string;
+}
+
+export interface BlockedAppWarningPayload {
+  apps: string[];
+}
+
 export type NoteSourceType = "pdf" | "youtube" | "general";
 
 export interface Note {

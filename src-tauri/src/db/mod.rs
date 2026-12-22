@@ -4,6 +4,7 @@ use std::sync::Mutex;
 use rusqlite::Connection;
 use thiserror::Error;
 
+pub mod guard;
 pub mod migrations;
 pub mod models;
 pub mod notes;

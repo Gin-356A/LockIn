@@ -173,3 +173,46 @@ pub struct DailyReviewStats {
     pub today_quit_reasons: Vec<QuitReasonCount>,
     pub last_7_days: Vec<DayFocusSummary>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockedItem {
+    pub id: String,
+    pub kind: String, // "app" | "website"
+    pub value: String,
+    pub enabled: bool,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AppPreferences {
+    pub theme: String, // "dark" | "light"
+    pub parking_lot_shortcut: String,
+    pub auto_check_updates: bool,
+}
+
+impl Default for AppPreferences {
+    fn default() -> Self {
+        Self {
+            theme: "dark".to_string(),
+            parking_lot_shortcut: "CommandOrControl+Shift+P".to_string(),
+            auto_check_updates: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FullExportBundle {
+    pub exported_at: i64,
+    pub schema_version: i64,
+    pub tasks: Vec<Task>,
+    pub sessions: Vec<FocusSession>,
+    pub notes: Vec<Note>,
+    pub parking_lot_items: Vec<ParkingLotItem>,
+    pub blocked_items: Vec<BlockedItem>,
+    pub timer_settings: TimerSettings,
+    pub sound_settings: SoundSettings,
+    pub app_preferences: AppPreferences,
+}

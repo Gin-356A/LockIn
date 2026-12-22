@@ -3,14 +3,18 @@ use std::io::ErrorKind;
 use chrono::Utc;
 use serde::Serialize;
 use tauri::{ipc::Response as IpcResponse, AppHandle, Emitter, State};
+use tauri_plugin_autostart::ManagerExt as AutostartManagerExt;
 
 use crate::db::models::{
-    CreateNoteInput, CreateTaskInput, DailyReviewStats, FocusSession, Note, ParkingLotItem,
-    SoundSettings, Task, TimerSettings, UpdateNoteInput, UpdateTaskInput,
+    AppPreferences, BlockedItem, CreateNoteInput, CreateTaskInput, DailyReviewStats, FocusSession,
+    Note, ParkingLotItem, SoundSettings, Task, TimerSettings, UpdateNoteInput, UpdateTaskInput,
 };
 use crate::db::tasks::today_date_string;
 use crate::timer::{TickOutcome, TimerPhase, TimerSnapshot};
-use crate::{emit_completion_effects, AppState};
+use crate::tray::update_tray_status;
+use crate::{
+    emit_completion_effects, try_register_global_shortcut, AppState, ShortcutRegistrationStatus,
+};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -236,6 +240,7 @@ pub fn start_focus_session(
         nudge.cancel();
     }
     let _ = app.emit("timer:state", snap.clone());
+    update_tray_status(&app, &snap);
     Ok(snap)
 }
 
@@ -248,6 +253,7 @@ pub fn pause_timer(app: AppHandle, state: State<'_, AppState>) -> Result<TimerSn
         timer.snapshot(now_ms)
     };
     let _ = app.emit("timer:state", snap.clone());
+    update_tray_status(&app, &snap);
     Ok(snap)
 }
 
@@ -260,6 +266,7 @@ pub fn resume_timer(app: AppHandle, state: State<'_, AppState>) -> Result<TimerS
         timer.snapshot(now_ms)
     };
     let _ = app.emit("timer:state", snap.clone());
+    update_tray_status(&app, &snap);
     Ok(snap)
 }
 
@@ -294,6 +301,7 @@ pub fn stop_timer_early(
         .map_err(|e| e.to_string())?;
 
     let _ = app.emit("timer:state", snap.clone());
+    update_tray_status(&app, &snap);
     Ok(snap)
 }
 
@@ -316,6 +324,7 @@ pub fn resolve_sleep(
     }
 
     let _ = app.emit("timer:state", snap.clone());
+    update_tray_status(&app, &snap);
     Ok(snap)
 }
 
@@ -566,4 +575,167 @@ pub fn get_daily_review_stats(state: State<'_, AppState>) -> Result<DailyReviewS
         .db
         .get_daily_review_stats(&today)
         .map_err(|e| e.to_string())
+}
+
+// --- Stage 4: Distraction Guard, Settings, Autostart, Shortcuts, Export/Delete ---
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GuardConnectionInfo {
+    pub endpoint_url: String,
+    pub pairing_token: String,
+}
+
+#[tauri::command]
+pub fn list_blocked_items(state: State<'_, AppState>) -> Result<Vec<BlockedItem>, String> {
+    state.db.list_blocked_items().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn add_blocked_item(
+    state: State<'_, AppState>,
+    kind: String,
+    value: String,
+) -> Result<BlockedItem, String> {
+    state
+        .db
+        .add_blocked_item(&kind, &value)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn toggle_blocked_item(
+    state: State<'_, AppState>,
+    id: String,
+    enabled: bool,
+) -> Result<BlockedItem, String> {
+    state
+        .db
+        .toggle_blocked_item(&id, enabled)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn delete_blocked_item(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    state.db.delete_blocked_item(&id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn snooze_blocked_app(state: State<'_, AppState>, app_name: String) {
+    state.guard.snooze_app(&app_name);
+}
+
+#[tauri::command]
+pub fn get_guard_connection_info(
+    state: State<'_, AppState>,
+) -> Result<GuardConnectionInfo, String> {
+    let token = state
+        .db
+        .get_or_create_pairing_token()
+        .map_err(|e| e.to_string())?;
+    Ok(GuardConnectionInfo {
+        endpoint_url: state.guard.endpoint_url.clone(),
+        pairing_token: token,
+    })
+}
+
+#[tauri::command]
+pub fn regenerate_guard_token(state: State<'_, AppState>) -> Result<GuardConnectionInfo, String> {
+    let token = state
+        .db
+        .regenerate_pairing_token()
+        .map_err(|e| e.to_string())?;
+    Ok(GuardConnectionInfo {
+        endpoint_url: state.guard.endpoint_url.clone(),
+        pairing_token: token,
+    })
+}
+
+#[tauri::command]
+pub fn get_app_preferences(state: State<'_, AppState>) -> Result<AppPreferences, String> {
+    state.db.get_app_preferences().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn save_app_preferences(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    prefs: AppPreferences,
+) -> Result<AppPreferences, String> {
+    let saved = state
+        .db
+        .save_app_preferences(&prefs)
+        .map_err(|e| e.to_string())?;
+
+    let status = try_register_global_shortcut(&app, &saved.parking_lot_shortcut);
+    if let Ok(mut guard) = state.shortcut_status.lock() {
+        *guard = status;
+    }
+
+    Ok(saved)
+}
+
+#[tauri::command]
+pub fn get_shortcut_status(
+    state: State<'_, AppState>,
+) -> Result<ShortcutRegistrationStatus, String> {
+    state
+        .shortcut_status
+        .lock()
+        .map(|s| s.clone())
+        .map_err(|_| "Shortcut status lock poisoned".to_string())
+}
+
+#[tauri::command]
+pub fn get_autostart_enabled(app: AppHandle) -> Result<bool, String> {
+    app.autolaunch()
+        .is_enabled()
+        .map_err(|e| format!("Could not read start-on-login state: {e}"))
+}
+
+#[tauri::command]
+pub fn set_autostart_enabled(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    if enabled {
+        app.autolaunch()
+            .enable()
+            .map_err(|e| format!("Could not enable start-on-login: {e}"))?;
+    } else {
+        app.autolaunch()
+            .disable()
+            .map_err(|e| format!("Could not disable start-on-login: {e}"))?;
+    }
+    app.autolaunch()
+        .is_enabled()
+        .map_err(|e| format!("Could not verify start-on-login state: {e}"))
+}
+
+#[tauri::command]
+pub fn export_all_data_to_file(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<String, String> {
+    let bundle = state.db.export_all_data().map_err(|e| e.to_string())?;
+    let json = serde_json::to_string_pretty(&bundle)
+        .map_err(|e| format!("Failed to serialize export JSON: {e}"))?;
+    std::fs::write(&path, json).map_err(|e| format!("Failed to write export file: {e}"))?;
+    Ok(path)
+}
+
+#[tauri::command]
+pub fn delete_all_data(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    state.db.delete_all_data().map_err(|e| e.to_string())?;
+
+    // Reset in-memory timer & nudge cleanly
+    let default_timer = TimerSettings::default();
+    let snap = {
+        let mut timer = state.timer.lock().map_err(|_| "Timer lock poisoned")?;
+        *timer = crate::timer::TimerEngine::new(default_timer);
+        timer.snapshot(Utc::now().timestamp_millis())
+    };
+    if let Ok(mut nudge) = state.nudge.lock() {
+        nudge.cancel();
+    }
+    let _ = app.emit("timer:state", snap.clone());
+    update_tray_status(&app, &snap);
+    Ok(())
 }

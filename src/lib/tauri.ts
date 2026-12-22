@@ -1,16 +1,22 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
+import { open as openFileDialog, save as saveFileDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
+  AppPreferences,
+  BlockedAppWarningPayload,
+  BlockedItem,
+  BlockedKind,
   CreateNoteInput,
   CreateTaskInput,
   DailyReviewStats,
   FocusSession,
+  GuardConnectionInfo,
   Note,
   NudgeEventPayload,
   ParkingLotItem,
   PlatformInfo,
+  ShortcutRegistrationStatus,
   SoundSettings,
   Task,
   TimerCompletedPayload,
@@ -151,6 +157,53 @@ export const api = {
     listen<NudgeEventPayload>("nudge:reminder", (event) =>
       handler(event.payload)
     ),
+
+  listBlockedItems: () => invoke<BlockedItem[]>("list_blocked_items"),
+  addBlockedItem: (kind: BlockedKind, value: string) =>
+    invoke<BlockedItem>("add_blocked_item", { kind, value }),
+  toggleBlockedItem: (id: string, enabled: boolean) =>
+    invoke<BlockedItem>("toggle_blocked_item", { id, enabled }),
+  deleteBlockedItem: (id: string) =>
+    invoke<void>("delete_blocked_item", { id }),
+  snoozeBlockedApp: (appName: string) =>
+    invoke<void>("snooze_blocked_app", { appName }),
+
+  getGuardConnectionInfo: () =>
+    invoke<GuardConnectionInfo>("get_guard_connection_info"),
+  regenerateGuardToken: () =>
+    invoke<GuardConnectionInfo>("regenerate_guard_token"),
+
+  getAppPreferences: () => invoke<AppPreferences>("get_app_preferences"),
+  saveAppPreferences: (prefs: AppPreferences) =>
+    invoke<AppPreferences>("save_app_preferences", { prefs }),
+  getShortcutStatus: () =>
+    invoke<ShortcutRegistrationStatus>("get_shortcut_status"),
+
+  getAutostartEnabled: () => invoke<boolean>("get_autostart_enabled"),
+  setAutostartEnabled: (enabled: boolean) =>
+    invoke<boolean>("set_autostart_enabled", { enabled }),
+
+  pickExportPath: async (): Promise<string | null> => {
+    const picked = await saveFileDialog({
+      title: "Export LockIn backup",
+      defaultPath: `lockin-backup-${new Date().toISOString().slice(0, 10)}.json`,
+      filters: [{ name: "JSON Backup", extensions: ["json"] }],
+    });
+    return typeof picked === "string" ? picked : null;
+  },
+  exportAllDataToFile: (path: string) =>
+    invoke<string>("export_all_data_to_file", { path }),
+  deleteAllData: () => invoke<void>("delete_all_data"),
+
+  onGuardAppWarning: (
+    handler: (payload: BlockedAppWarningPayload) => void
+  ): Promise<UnlistenFn> =>
+    listen<BlockedAppWarningPayload>("guard:app-warning", (event) =>
+      handler(event.payload)
+    ),
+
+  onTrayOpenParkingLot: (handler: () => void): Promise<UnlistenFn> =>
+    listen<void>("tray:open-parking-lot", () => handler()),
 
   onTimerState: (handler: (snapshot: TimerSnapshot) => void): Promise<UnlistenFn> =>
     listen<TimerSnapshot>("timer:state", (event) => handler(event.payload)),

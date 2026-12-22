@@ -1,10 +1,14 @@
+use chrono::Utc;
 use rusqlite::{params, OptionalExtension};
+use uuid::Uuid;
 
-use super::models::{SoundSettings, TimerSettings};
+use super::models::{AppPreferences, FullExportBundle, SoundSettings, TimerSettings};
 use super::{Database, DbError};
 
 const TIMER_SETTINGS_KEY: &str = "timer_settings";
 const SOUND_SETTINGS_KEY: &str = "sound_settings";
+const APP_PREFS_KEY: &str = "app_preferences";
+const GUARD_TOKEN_KEY: &str = "guard_pairing_token";
 const VALID_TONES: &[&str] = &[
     "bell",
     "chime",
@@ -100,6 +104,74 @@ impl Database {
         self.set_setting(SOUND_SETTINGS_KEY, &serialized)?;
         Ok(settings.clone())
     }
+
+    pub fn get_app_preferences(&self) -> Result<AppPreferences, DbError> {
+        match self.get_setting(APP_PREFS_KEY)? {
+            Some(raw) => serde_json::from_str(&raw)
+                .map_err(|e| DbError::Validation(format!("Invalid app preferences JSON: {e}"))),
+            None => Ok(AppPreferences::default()),
+        }
+    }
+
+    pub fn save_app_preferences(&self, prefs: &AppPreferences) -> Result<AppPreferences, DbError> {
+        if prefs.theme != "dark" && prefs.theme != "light" {
+            return Err(DbError::Validation(
+                "Theme must be either 'dark' or 'light'.".into(),
+            ));
+        }
+        let serialized = serde_json::to_string(prefs)
+            .map_err(|e| DbError::Validation(format!("Failed to serialize preferences: {e}")))?;
+        self.set_setting(APP_PREFS_KEY, &serialized)?;
+        Ok(prefs.clone())
+    }
+
+    pub fn get_or_create_pairing_token(&self) -> Result<String, DbError> {
+        if let Some(existing) = self.get_setting(GUARD_TOKEN_KEY)? {
+            if !existing.trim().is_empty() {
+                return Ok(existing);
+            }
+        }
+        self.regenerate_pairing_token()
+    }
+
+    pub fn regenerate_pairing_token(&self) -> Result<String, DbError> {
+        let token = format!(
+            "{}{}",
+            Uuid::new_v4().simple(),
+            &Uuid::new_v4().simple().to_string()[..8]
+        );
+        self.set_setting(GUARD_TOKEN_KEY, &token)?;
+        Ok(token)
+    }
+
+    pub fn export_all_data(&self) -> Result<FullExportBundle, DbError> {
+        Ok(FullExportBundle {
+            exported_at: Utc::now().timestamp_millis(),
+            schema_version: self.current_schema_version()?,
+            tasks: self.list_tasks()?,
+            sessions: self.list_recent_sessions(10_000)?,
+            notes: self.list_all_notes()?,
+            parking_lot_items: self.list_parking_lot_items()?,
+            blocked_items: self.list_blocked_items()?,
+            timer_settings: self.get_timer_settings()?,
+            sound_settings: self.get_sound_settings()?,
+            app_preferences: self.get_app_preferences()?,
+        })
+    }
+
+    pub fn delete_all_data(&self) -> Result<(), DbError> {
+        self.with_conn(|conn| {
+            conn.execute_batch(
+                "DELETE FROM notes;
+                 DELETE FROM parking_lot_items;
+                 DELETE FROM focus_sessions;
+                 DELETE FROM blocked_items;
+                 DELETE FROM tasks;
+                 DELETE FROM settings;",
+            )?;
+            Ok(())
+        })
+    }
 }
 
 #[cfg(test)]
@@ -151,5 +223,31 @@ mod tests {
             ..custom
         };
         assert!(db.save_sound_settings(&bad_vol).is_err());
+    }
+
+    #[test]
+    fn preferences_token_export_and_delete_all_work() {
+        let db = Database::open_in_memory().unwrap();
+        let token1 = db.get_or_create_pairing_token().unwrap();
+        assert_eq!(db.get_or_create_pairing_token().unwrap(), token1);
+        let token2 = db.regenerate_pairing_token().unwrap();
+        assert_ne!(token1, token2);
+
+        let prefs = AppPreferences {
+            theme: "light".into(),
+            parking_lot_shortcut: "CommandOrControl+Shift+L".into(),
+            auto_check_updates: false,
+        };
+        db.save_app_preferences(&prefs).unwrap();
+        assert_eq!(db.get_app_preferences().unwrap(), prefs);
+
+        db.add_parking_lot_item("Pay bills", None).unwrap();
+        let exported = db.export_all_data().unwrap();
+        assert_eq!(exported.parking_lot_items.len(), 1);
+        assert_eq!(exported.app_preferences.theme, "light");
+
+        db.delete_all_data().unwrap();
+        assert!(db.list_parking_lot_items().unwrap().is_empty());
+        assert_eq!(db.get_app_preferences().unwrap(), AppPreferences::default());
     }
 }

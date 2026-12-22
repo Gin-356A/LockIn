@@ -36,6 +36,18 @@ impl Database {
         })
     }
 
+    pub fn list_all_notes(&self) -> Result<Vec<Note>, DbError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare("SELECT * FROM notes ORDER BY created_at DESC")?;
+            let rows = stmt.query_map([], row_to_note)?;
+            let mut out = Vec::new();
+            for item in rows {
+                out.push(item?);
+            }
+            Ok(out)
+        })
+    }
+
     pub fn get_note(&self, id: &str) -> Result<Note, DbError> {
         self.with_conn(|conn| {
             conn.query_row("SELECT * FROM notes WHERE id = ?1", params![id], row_to_note)
