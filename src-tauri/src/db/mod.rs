@@ -7,6 +7,7 @@ use thiserror::Error;
 pub mod migrations;
 pub mod models;
 pub mod notes;
+pub mod parking_lot;
 pub mod sessions;
 pub mod settings;
 pub mod tasks;

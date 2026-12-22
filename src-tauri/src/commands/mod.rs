@@ -5,8 +5,8 @@ use serde::Serialize;
 use tauri::{ipc::Response as IpcResponse, AppHandle, Emitter, State};
 
 use crate::db::models::{
-    CreateNoteInput, CreateTaskInput, FocusSession, Note, SoundSettings, Task, TimerSettings,
-    UpdateNoteInput, UpdateTaskInput,
+    CreateNoteInput, CreateTaskInput, DailyReviewStats, FocusSession, Note, ParkingLotItem,
+    SoundSettings, Task, TimerSettings, UpdateNoteInput, UpdateTaskInput,
 };
 use crate::db::tasks::today_date_string;
 use crate::timer::{TickOutcome, TimerPhase, TimerSnapshot};
@@ -49,10 +49,21 @@ pub fn list_tasks(state: State<'_, AppState>) -> Result<Vec<Task>, String> {
 #[tauri::command]
 pub fn create_task(state: State<'_, AppState>, input: CreateTaskInput) -> Result<Task, String> {
     let today = today_date_string();
-    state
+    let created = state
         .db
         .create_task(input, &today)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    if created.focus_date.as_deref() == Some(today.as_str()) {
+        if let Ok(mut nudge) = state.nudge.lock() {
+            nudge.arm(
+                created.id.clone(),
+                created.title.clone(),
+                created.first_step.clone(),
+                Utc::now().timestamp_millis(),
+            );
+        }
+    }
+    Ok(created)
 }
 
 #[tauri::command]
@@ -67,22 +78,46 @@ pub fn set_task_focus(
     pick_for_today: bool,
 ) -> Result<Task, String> {
     let today = today_date_string();
-    state
+    let updated = state
         .db
         .set_task_focus(&id, pick_for_today, &today)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+
+    if let Ok(mut nudge) = state.nudge.lock() {
+        if pick_for_today && updated.status == "todo" {
+            nudge.arm(
+                updated.id.clone(),
+                updated.title.clone(),
+                updated.first_step.clone(),
+                Utc::now().timestamp_millis(),
+            );
+        } else {
+            nudge.cancel_if_task(&updated.id);
+        }
+    }
+
+    Ok(updated)
 }
 
 #[tauri::command]
 pub fn toggle_task_complete(state: State<'_, AppState>, id: String) -> Result<Task, String> {
-    state
+    let updated = state
         .db
         .toggle_task_complete(&id)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    if updated.status == "done" {
+        if let Ok(mut nudge) = state.nudge.lock() {
+            nudge.cancel_if_task(&updated.id);
+        }
+    }
+    Ok(updated)
 }
 
 #[tauri::command]
 pub fn delete_task(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    if let Ok(mut nudge) = state.nudge.lock() {
+        nudge.cancel_if_task(&id);
+    }
     state.db.delete_task(&id).map_err(|e| e.to_string())
 }
 
@@ -197,6 +232,9 @@ pub fn start_focus_session(
 
     let snap = timer.snapshot(now_ms);
     drop(timer);
+    if let Ok(mut nudge) = state.nudge.lock() {
+        nudge.cancel();
+    }
     let _ = app.emit("timer:state", snap.clone());
     Ok(snap)
 }
@@ -420,4 +458,112 @@ pub fn update_note(state: State<'_, AppState>, input: UpdateNoteInput) -> Result
 #[tauri::command]
 pub fn delete_note(state: State<'_, AppState>, id: String) -> Result<(), String> {
     state.db.delete_note(&id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn arm_start_nudge(state: State<'_, AppState>, task_id: String) -> Result<(), String> {
+    let task = state.db.get_task(&task_id).map_err(|e| e.to_string())?;
+    if task.status != "todo" {
+        return Ok(());
+    }
+    if let Ok(mut nudge) = state.nudge.lock() {
+        nudge.arm(
+            task.id,
+            task.title,
+            task.first_step,
+            Utc::now().timestamp_millis(),
+        );
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn list_parking_lot_items(state: State<'_, AppState>) -> Result<Vec<ParkingLotItem>, String> {
+    state.db.list_parking_lot_items().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn add_parking_lot_item(
+    state: State<'_, AppState>,
+    content: String,
+    session_id: Option<String>,
+) -> Result<ParkingLotItem, String> {
+    state
+        .db
+        .add_parking_lot_item(&content, session_id.as_deref())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn update_parking_lot_item(
+    state: State<'_, AppState>,
+    id: String,
+    content: String,
+) -> Result<ParkingLotItem, String> {
+    state
+        .db
+        .update_parking_lot_item(&id, &content)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn set_parking_lot_reviewed(
+    state: State<'_, AppState>,
+    id: String,
+    reviewed: bool,
+) -> Result<ParkingLotItem, String> {
+    state
+        .db
+        .set_parking_lot_reviewed(&id, reviewed)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn convert_parking_lot_to_task(
+    state: State<'_, AppState>,
+    item_id: String,
+    first_step: String,
+) -> Result<Task, String> {
+    let item = state
+        .db
+        .get_parking_lot_item(&item_id)
+        .map_err(|e| e.to_string())?;
+    let today = today_date_string();
+    let created = state
+        .db
+        .create_task(
+            CreateTaskInput {
+                title: item.content,
+                first_step,
+                focus_today: Some(false),
+                resource_type: None,
+                pdf_path: None,
+                youtube_url: None,
+            },
+            &today,
+        )
+        .map_err(|e| e.to_string())?;
+
+    state
+        .db
+        .mark_parking_lot_converted(&item_id, &created.id)
+        .map_err(|e| e.to_string())?;
+    Ok(created)
+}
+
+#[tauri::command]
+pub fn delete_parking_lot_item(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    state
+        .db
+        .delete_parking_lot_item(&id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_daily_review_stats(state: State<'_, AppState>) -> Result<DailyReviewStats, String> {
+    let today = today_date_string();
+    state
+        .db
+        .get_daily_review_stats(&today)
+        .map_err(|e| e.to_string())
 }

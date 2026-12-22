@@ -5,8 +5,11 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
   CreateNoteInput,
   CreateTaskInput,
+  DailyReviewStats,
   FocusSession,
   Note,
+  NudgeEventPayload,
+  ParkingLotItem,
   PlatformInfo,
   SoundSettings,
   Task,
@@ -120,6 +123,34 @@ export const api = {
   },
 
   openExternalUrl: (url: string) => openUrl(url),
+
+  armStartNudge: (taskId: string) =>
+    invoke<void>("arm_start_nudge", { taskId }),
+
+  listParkingLotItems: () => invoke<ParkingLotItem[]>("list_parking_lot_items"),
+  addParkingLotItem: (content: string, sessionId?: string | null) =>
+    invoke<ParkingLotItem>("add_parking_lot_item", {
+      content,
+      sessionId: sessionId ?? null,
+    }),
+  updateParkingLotItem: (id: string, content: string) =>
+    invoke<ParkingLotItem>("update_parking_lot_item", { id, content }),
+  setParkingLotReviewed: (id: string, reviewed: boolean) =>
+    invoke<ParkingLotItem>("set_parking_lot_reviewed", { id, reviewed }),
+  convertParkingLotToTask: (itemId: string, firstStep: string) =>
+    invoke<Task>("convert_parking_lot_to_task", { itemId, firstStep }),
+  deleteParkingLotItem: (id: string) =>
+    invoke<void>("delete_parking_lot_item", { id }),
+
+  getDailyReviewStats: () =>
+    invoke<DailyReviewStats>("get_daily_review_stats"),
+
+  onNudgeReminder: (
+    handler: (payload: NudgeEventPayload) => void
+  ): Promise<UnlistenFn> =>
+    listen<NudgeEventPayload>("nudge:reminder", (event) =>
+      handler(event.payload)
+    ),
 
   onTimerState: (handler: (snapshot: TimerSnapshot) => void): Promise<UnlistenFn> =>
     listen<TimerSnapshot>("timer:state", (event) => handler(event.payload)),

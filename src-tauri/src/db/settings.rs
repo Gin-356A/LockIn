@@ -5,7 +5,14 @@ use super::{Database, DbError};
 
 const TIMER_SETTINGS_KEY: &str = "timer_settings";
 const SOUND_SETTINGS_KEY: &str = "sound_settings";
-const VALID_TONES: &[&str] = &["bell", "chime", "singing_bowl", "digital", "woodblock"];
+const VALID_TONES: &[&str] = &[
+    "bell",
+    "chime",
+    "singing_bowl",
+    "digital",
+    "woodblock",
+    "lofi",
+];
 
 impl Database {
     pub fn get_setting(&self, key: &str) -> Result<Option<String>, DbError> {

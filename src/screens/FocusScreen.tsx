@@ -1,11 +1,13 @@
 import {
   CheckCircle2,
   FileText,
+  NotebookPen,
   Pause,
   Play,
   SlidersHorizontal,
   Square,
   Youtube,
+  Zap,
 } from "lucide-react";
 import {
   formatCountdown,
@@ -31,11 +33,15 @@ interface FocusScreenProps {
   completionBanner: string | null;
   onDismissBanner: () => void;
   onStart: () => void;
+  onStartFiveMin: () => void;
   onPause: () => void;
   onResume: () => void;
   onRequestStopEarly: () => void;
   onChangePhase: (phase: TimerPhase) => void;
   onOpenTimerSettings: () => void;
+  onOpenParkingLotQuick: () => void;
+  onGoToParkingLot: () => void;
+  unreviewedParkingCount: number;
   onGoToToday: () => void;
   onOpenStudyTask: (taskId: string) => void;
 }
@@ -52,11 +58,15 @@ export function FocusScreen({
   completionBanner,
   onDismissBanner,
   onStart,
+  onStartFiveMin,
   onPause,
   onResume,
   onRequestStopEarly,
   onChangePhase,
   onOpenTimerSettings,
+  onOpenParkingLotQuick,
+  onGoToParkingLot,
+  unreviewedParkingCount,
   onGoToToday,
   onOpenStudyTask,
 }: FocusScreenProps) {
@@ -273,13 +283,13 @@ export function FocusScreen({
           </div>
         </div>
 
-        {/* Single clear primary action */}
+        {/* Single clear primary action + Just 5 minutes / Park thought */}
         <div className="mt-7 flex flex-col items-center gap-2.5">
           <button
             type="button"
             disabled={!currentTask && isIdle}
             onClick={handlePrimaryAction}
-            className="inline-flex min-w-40 items-center justify-center gap-2 rounded-lg bg-accent px-6 py-2.5 text-sm font-semibold text-accent-ink transition hover:bg-accent-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex min-w-44 items-center justify-center gap-2 rounded-lg bg-accent px-6 py-2.5 text-sm font-semibold text-accent-ink transition hover:bg-accent-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40"
           >
             {isRunning ? (
               <Pause className="h-4 w-4 fill-current" aria-hidden="true" />
@@ -289,15 +299,37 @@ export function FocusScreen({
             {primaryLabel}
           </button>
 
-          {isActive ? (
+          {isIdle && timer.phase === "work" && currentTask ? (
             <button
               type="button"
-              onClick={onRequestStopEarly}
-              className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-ink-muted transition hover:bg-surface hover:text-ink"
+              onClick={onStartFiveMin}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-4 py-1.5 text-xs font-medium text-ink-muted transition hover:border-accent hover:text-ink"
             >
-              <Square className="h-3 w-3" aria-hidden="true" />
-              Stop early
+              <Zap className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+              Just 5 minutes
             </button>
+          ) : null}
+
+          {isActive ? (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onOpenParkingLotQuick}
+                className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-xs text-ink-muted transition hover:border-line-strong hover:text-ink"
+              >
+                <NotebookPen className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                Park thought
+                <kbd className="font-mono text-[10px] text-ink-faint">P</kbd>
+              </button>
+              <button
+                type="button"
+                onClick={onRequestStopEarly}
+                className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-ink-muted transition hover:bg-surface hover:text-ink"
+              >
+                <Square className="h-3 w-3" aria-hidden="true" />
+                Stop early
+              </button>
+            </div>
           ) : (
             <p className="text-[11px] text-ink-faint">
               Press{" "}
@@ -307,6 +339,18 @@ export function FocusScreen({
               to begin
             </p>
           )}
+
+          {(timer.phase === "short_break" || timer.phase === "long_break") &&
+          unreviewedParkingCount > 0 ? (
+            <button
+              type="button"
+              onClick={onGoToParkingLot}
+              className="mt-2 rounded-lg border border-sage/35 bg-sage/10 px-3.5 py-1.5 text-xs text-ink transition hover:bg-sage/20"
+            >
+              Review {unreviewedParkingCount} parked thought
+              {unreviewedParkingCount === 1 ? "" : "s"} during break →
+            </button>
+          ) : null}
         </div>
       </section>
 

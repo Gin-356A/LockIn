@@ -134,3 +134,42 @@ pub struct UpdateNoteInput {
     pub id: String,
     pub content: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ParkingLotItem {
+    pub id: String,
+    pub session_id: Option<String>,
+    pub content: String,
+    pub reviewed: bool,
+    pub converted_task_id: Option<String>,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct QuitReasonCount {
+    pub reason: String,
+    pub count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DayFocusSummary {
+    pub date: String,          // YYYY-MM-DD
+    pub focus_seconds: i64,
+    pub completed_sessions: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DailyReviewStats {
+    pub today_date: String,
+    pub total_lifetime_focus_seconds: i64,
+    pub today_focus_seconds: i64,
+    pub today_completed_sessions: i64,
+    pub today_tasks_done: i64,
+    pub today_early_quits: i64,
+    pub today_quit_reasons: Vec<QuitReasonCount>,
+    pub last_7_days: Vec<DayFocusSummary>,
+}

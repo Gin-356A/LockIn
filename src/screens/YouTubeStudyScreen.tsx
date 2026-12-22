@@ -28,6 +28,7 @@ interface YouTubeStudyScreenProps {
   onResumeTimer: () => void;
   onRequestStopEarly: () => void;
   onOpenSettings: () => void;
+  onOpenParkingLot: () => void;
   onAddNote: (content: string, videoSeconds: number) => Promise<void>;
   onUpdateNote: (id: string, content: string) => Promise<void>;
   onDeleteNote: (id: string) => Promise<void>;
@@ -92,6 +93,7 @@ export function YouTubeStudyScreen({
   onResumeTimer,
   onRequestStopEarly,
   onOpenSettings,
+  onOpenParkingLot,
   onAddNote,
   onUpdateNote,
   onDeleteNote,
@@ -273,6 +275,7 @@ export function YouTubeStudyScreen({
         onResume={onResumeTimer}
         onRequestStopEarly={onRequestStopEarly}
         onOpenSettings={onOpenSettings}
+        onOpenParkingLot={onOpenParkingLot}
       />
 
       {/* Video + Notes split layout */}

@@ -1,4 +1,10 @@
-import { Pause, Play, SlidersHorizontal, Square } from "lucide-react";
+import {
+  NotebookPen,
+  Pause,
+  Play,
+  SlidersHorizontal,
+  Square,
+} from "lucide-react";
 import { formatCountdown, phaseLabel, progressPercent } from "../lib/time";
 import type { Task, TimerSnapshot } from "../types/models";
 
@@ -10,6 +16,7 @@ interface TimerBarProps {
   onResume: () => void;
   onRequestStopEarly: () => void;
   onOpenSettings: () => void;
+  onOpenParkingLot?: () => void;
 }
 
 export function TimerBar({
@@ -20,6 +27,7 @@ export function TimerBar({
   onResume,
   onRequestStopEarly,
   onOpenSettings,
+  onOpenParkingLot,
 }: TimerBarProps) {
   const isIdle = timer.status === "idle";
   const isRunning = timer.status === "running";
@@ -92,6 +100,19 @@ export function TimerBar({
               className="rounded-md border border-line-strong p-1.5 text-ink-muted transition hover:bg-surface-2 hover:text-ink"
             >
               <Square className="h-3 w-3" aria-hidden="true" />
+            </button>
+          ) : null}
+
+          {onOpenParkingLot ? (
+            <button
+              type="button"
+              onClick={onOpenParkingLot}
+              title="Park a distracting thought (Ctrl+Shift+P)"
+              aria-label="Park a distracting thought"
+              className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-ink-muted transition hover:border-line-strong hover:text-ink"
+            >
+              <NotebookPen className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+              Park
             </button>
           ) : null}
 

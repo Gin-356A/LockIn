@@ -43,6 +43,7 @@ interface PdfStudyScreenProps {
   onResumeTimer: () => void;
   onRequestStopEarly: () => void;
   onOpenSettings: () => void;
+  onOpenParkingLot: () => void;
   onAddNote: (content: string, pageNumber: number) => Promise<void>;
   onUpdateNote: (id: string, content: string) => Promise<void>;
   onDeleteNote: (id: string) => Promise<void>;
@@ -64,6 +65,7 @@ export function PdfStudyScreen({
   onResumeTimer,
   onRequestStopEarly,
   onOpenSettings,
+  onOpenParkingLot,
   onAddNote,
   onUpdateNote,
   onDeleteNote,
@@ -386,6 +388,7 @@ export function PdfStudyScreen({
         onResume={onResumeTimer}
         onRequestStopEarly={onRequestStopEarly}
         onOpenSettings={onOpenSettings}
+        onOpenParkingLot={onOpenParkingLot}
       />
 
       {/* Reader + Notes split layout */}

@@ -60,9 +60,11 @@ pub struct TimerSnapshot {
 pub struct CompletedSessionInfo {
     pub session_id: String,
     pub task_id: String,
+    pub mode: String,
     pub completed_phase: TimerPhase,
     pub next_phase: TimerPhase,
     pub actual_seconds: u64,
+    pub remaining_full_work_seconds: u64,
     pub sleep_detected_seconds: u64,
     pub sleep_counted: Option<bool>,
 }
@@ -340,13 +342,22 @@ impl TimerEngine {
 
     fn complete_current_phase(&mut self) -> CompletedSessionInfo {
         let completed_phase = self.phase;
+        let completed_mode = self.mode.clone();
         let session_id = self.session_id.take().unwrap_or_default();
         let task_id = self.task_id.clone().unwrap_or_default();
         let actual_seconds = self.planned_seconds;
         let sleep_detected_seconds = self.sleep_detected_seconds;
         let sleep_counted = self.sleep_counted;
 
+        let full_work_secs = self.duration_for_phase(TimerPhase::Work);
+        let remaining_full_work_seconds = if completed_mode == "five_min" && completed_phase == TimerPhase::Work {
+            full_work_secs.saturating_sub(actual_seconds)
+        } else {
+            0
+        };
+
         let next_phase = match completed_phase {
+            TimerPhase::Work if completed_mode == "five_min" => TimerPhase::Work,
             TimerPhase::Work => {
                 if self.round_number >= self.settings.rounds_before_long_break {
                     TimerPhase::LongBreak
@@ -366,6 +377,7 @@ impl TimerEngine {
 
         self.status = TimerStatus::Idle;
         self.phase = next_phase;
+        self.mode = "pomodoro".to_string();
         self.planned_seconds = self.duration_for_phase(next_phase);
         self.accumulated_ms = 0;
         self.segment_start_wall_ms = None;
@@ -377,9 +389,11 @@ impl TimerEngine {
         CompletedSessionInfo {
             session_id,
             task_id,
+            mode: completed_mode,
             completed_phase,
             next_phase,
             actual_seconds,
+            remaining_full_work_seconds,
             sleep_detected_seconds,
             sleep_counted,
         }
@@ -551,5 +565,39 @@ mod tests {
         assert_eq!(stopped.session_id, "sess-early");
         assert_eq!(stopped.actual_seconds, 25);
         assert_eq!(engine.status(), TimerStatus::Idle);
+    }
+
+    #[test]
+    fn five_minute_start_offers_remaining_twenty_minutes() {
+        let mut engine = TimerEngine::new(test_settings());
+        let t0 = 1_700_000_000_000;
+
+        engine
+            .start_session(
+                "t".into(),
+                "s-5".into(),
+                TimerPhase::Work,
+                "five_min".into(),
+                300,
+                t0,
+            )
+            .unwrap();
+
+        // Advance in 20s increments (<30s sleep threshold) to 300s
+        let mut now = t0;
+        for _ in 0..14 {
+            now += 20_000;
+            assert_eq!(engine.tick(now), TickOutcome::Ticked);
+        }
+        now += 20_000;
+        match engine.tick(now) {
+            TickOutcome::Completed(info) => {
+                assert_eq!(info.mode, "five_min");
+                assert_eq!(info.actual_seconds, 300);
+                assert_eq!(info.remaining_full_work_seconds, 1200); // 20 min left of 25
+                assert_eq!(info.next_phase, TimerPhase::Work);
+            }
+            other => panic!("Expected 5-min completion, got {other:?}"),
+        }
     }
 }

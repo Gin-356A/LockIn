@@ -58,3 +58,22 @@ export function progressPercent(elapsedSeconds: number, plannedSeconds: number):
   if (plannedSeconds <= 0) return 0;
   return Math.min(100, Math.max(0, (elapsedSeconds / plannedSeconds) * 100));
 }
+
+export function formatStudyHours(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hours = safe / 3600;
+  if (hours < 0.1 && safe > 0) {
+    return `${Math.max(1, Math.round(safe / 60))}m`;
+  }
+  if (hours < 1) {
+    return `${Math.round(safe / 60)}m`;
+  }
+  return `${hours.toFixed(1)} hrs`;
+}
+
+export function shortWeekdayLabel(isoDate: string): string {
+  const parts = isoDate.split("-").map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return isoDate;
+  const date = new Date(parts[0], parts[1] - 1, parts[2]);
+  return date.toLocaleDateString(undefined, { weekday: "short" });
+}

@@ -1,8 +1,10 @@
-use chrono::Utc;
+use std::collections::HashMap;
+
+use chrono::{DateTime, Duration, Local, NaiveDate, Utc};
 use rusqlite::{params, Row};
 use uuid::Uuid;
 
-use super::models::FocusSession;
+use super::models::{DailyReviewStats, DayFocusSummary, FocusSession, QuitReasonCount};
 use super::{Database, DbError};
 
 fn row_to_session(row: &Row<'_>) -> rusqlite::Result<FocusSession> {
@@ -111,6 +113,125 @@ impl Database {
             Ok(out)
         })
     }
+
+    pub fn get_daily_review_stats(&self, today: &str) -> Result<DailyReviewStats, DbError> {
+        let today_naive = NaiveDate::parse_from_str(today, "%Y-%m-%d")
+            .map_err(|e| DbError::Validation(format!("Invalid date '{today}': {e}")))?;
+
+        let mut last_7_dates = Vec::with_capacity(7);
+        for offset in (0..7).rev() {
+            let d = today_naive - Duration::days(offset);
+            last_7_dates.push(d.format("%Y-%m-%d").to_string());
+        }
+
+        let mut day_focus_map: HashMap<String, (i64, i64)> = HashMap::new();
+        for d in &last_7_dates {
+            day_focus_map.insert(d.clone(), (0, 0));
+        }
+
+        let mut total_lifetime_focus_seconds: i64 = 0;
+        let mut today_focus_seconds: i64 = 0;
+        let mut today_completed_sessions: i64 = 0;
+        let mut today_early_quits: i64 = 0;
+        let mut reason_counts: HashMap<String, i64> = HashMap::new();
+
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT phase, status, actual_seconds, started_at, quit_reason
+                 FROM focus_sessions
+                 WHERE phase = 'work' AND status IN ('completed', 'quit_early')",
+            )?;
+            let rows = stmt.query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, i64>(3)?,
+                    row.get::<_, Option<String>>(4)?,
+                ))
+            })?;
+
+            for row in rows {
+                let (status, actual_seconds, started_at, quit_reason) = row?;
+                let secs = actual_seconds.max(0);
+                total_lifetime_focus_seconds += secs;
+
+                let day_str = DateTime::from_timestamp_millis(started_at)
+                    .map(|dt| dt.with_timezone(&Local).format("%Y-%m-%d").to_string())
+                    .unwrap_or_default();
+
+                if let Some(entry) = day_focus_map.get_mut(&day_str) {
+                    entry.0 += secs;
+                    if status == "completed" {
+                        entry.1 += 1;
+                    }
+                }
+
+                if day_str == today {
+                    today_focus_seconds += secs;
+                    if status == "completed" {
+                        today_completed_sessions += 1;
+                    } else if status == "quit_early" {
+                        today_early_quits += 1;
+                        let label = quit_reason
+                            .map(|r| r.trim().to_string())
+                            .filter(|r| !r.is_empty())
+                            .unwrap_or_else(|| "Unspecified".to_string());
+                        *reason_counts.entry(label).or_insert(0) += 1;
+                    }
+                }
+            }
+
+            Ok(())
+        })?;
+
+        let today_tasks_done: i64 = self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT completed_at FROM tasks WHERE status = 'done' AND completed_at IS NOT NULL",
+            )?;
+            let rows = stmt.query_map([], |r| r.get::<_, i64>(0))?;
+            let mut count = 0;
+            for item in rows {
+                let ts = item?;
+                let day_str = DateTime::from_timestamp_millis(ts)
+                    .map(|dt| dt.with_timezone(&Local).format("%Y-%m-%d").to_string())
+                    .unwrap_or_default();
+                if day_str == today {
+                    count += 1;
+                }
+            }
+            Ok(count)
+        })?;
+
+        let mut today_quit_reasons: Vec<QuitReasonCount> = reason_counts
+            .into_iter()
+            .map(|(reason, count)| QuitReasonCount { reason, count })
+            .collect();
+        today_quit_reasons.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.reason.cmp(&b.reason)));
+
+        let last_7_days: Vec<DayFocusSummary> = last_7_dates
+            .into_iter()
+            .map(|date| {
+                let (focus_seconds, completed_sessions) =
+                    day_focus_map.get(&date).copied().unwrap_or((0, 0));
+                DayFocusSummary {
+                    date,
+                    focus_seconds,
+                    completed_sessions,
+                }
+            })
+            .collect();
+
+        Ok(DailyReviewStats {
+            today_date: today.to_string(),
+            total_lifetime_focus_seconds,
+            today_focus_seconds,
+            today_completed_sessions,
+            today_tasks_done,
+            today_early_quits,
+            today_quit_reasons,
+            last_7_days,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -157,5 +278,57 @@ mod tests {
         assert_eq!(finished.sleep_detected_seconds, 120);
         assert_eq!(finished.sleep_counted, Some(false));
         assert!(finished.ended_at.is_some());
+    }
+
+    #[test]
+    fn daily_review_aggregates_lifetime_hours_today_and_7_day_chart() {
+        let db = Database::open_in_memory().unwrap();
+        let today = Local::now().format("%Y-%m-%d").to_string();
+        let now_ms = Utc::now().timestamp_millis();
+
+        let task = db
+            .create_task(
+                CreateTaskInput {
+                    title: "Study Algorithms".into(),
+                    first_step: "Open chapter 3".into(),
+                    focus_today: Some(true),
+                    resource_type: None,
+                    pdf_path: None,
+                    youtube_url: None,
+                },
+                &today,
+            )
+            .unwrap();
+        db.toggle_task_complete(&task.id).unwrap();
+
+        let s1 = db
+            .create_session(&task.id, "pomodoro", "work", 1, 1500, now_ms)
+            .unwrap();
+        db.finish_session(&s1.id, "completed", 1500, None, 0, None)
+            .unwrap();
+
+        let s2 = db
+            .create_session(&task.id, "pomodoro", "work", 2, 1500, now_ms)
+            .unwrap();
+        db.finish_session(&s2.id, "quit_early", 300, Some("Interrupted"), 0, None)
+            .unwrap();
+
+        // Break sessions should not count toward study hours
+        let b1 = db
+            .create_session(&task.id, "pomodoro", "short_break", 1, 300, now_ms)
+            .unwrap();
+        db.finish_session(&b1.id, "completed", 300, None, 0, None)
+            .unwrap();
+
+        let stats = db.get_daily_review_stats(&today).unwrap();
+        assert_eq!(stats.total_lifetime_focus_seconds, 1800);
+        assert_eq!(stats.today_focus_seconds, 1800);
+        assert_eq!(stats.today_completed_sessions, 1);
+        assert_eq!(stats.today_tasks_done, 1);
+        assert_eq!(stats.today_early_quits, 1);
+        assert_eq!(stats.today_quit_reasons.len(), 1);
+        assert_eq!(stats.today_quit_reasons[0].reason, "Interrupted");
+        assert_eq!(stats.last_7_days.len(), 7);
+        assert_eq!(stats.last_7_days[6].focus_seconds, 1800);
     }
 }

@@ -1,23 +1,40 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BookOpen, CheckSquare, SlidersHorizontal, Timer } from "lucide-react";
+import {
+  BarChart3,
+  BookOpen,
+  CheckSquare,
+  NotebookPen,
+  SlidersHorizontal,
+  Timer,
+  Zap,
+} from "lucide-react";
+import { AmbientSoundBar } from "./components/AmbientSoundBar";
+import { FiveMinContinueModal } from "./components/FiveMinContinueModal";
+import { ParkingLotModal } from "./components/ParkingLotModal";
 import { QuitReasonModal } from "./components/QuitReasonModal";
 import { RolloverModal } from "./components/RolloverModal";
 import { SleepRecoveryModal } from "./components/SleepRecoveryModal";
 import { TaskFormModal } from "./components/TaskFormModal";
 import { TimerSettingsModal } from "./components/TimerSettingsModal";
+import { ambientAudio, type AmbientTrack } from "./lib/ambientAudio";
 import { sounds } from "./lib/sound";
 import { api, isTauriRuntime } from "./lib/tauri";
-import { formatCountdown, phaseLabel } from "./lib/time";
+import { formatCountdown, formatStudyHours, phaseLabel } from "./lib/time";
 import { parseYouTubeUrl } from "./lib/youtube";
 import { FocusScreen } from "./screens/FocusScreen";
+import { ParkingLotScreen } from "./screens/ParkingLotScreen";
 import { PdfStudyScreen } from "./screens/PdfStudyScreen";
+import { ReviewScreen } from "./screens/ReviewScreen";
 import { StudyHubScreen } from "./screens/StudyHubScreen";
 import { TodayScreen } from "./screens/TodayScreen";
 import { YouTubeStudyScreen } from "./screens/YouTubeStudyScreen";
 import type {
   CreateTaskInput,
+  DailyReviewStats,
   FocusSession,
   Note,
+  NudgeEventPayload,
+  ParkingLotItem,
   PlatformInfo,
   SoundSettings,
   Task,
@@ -27,7 +44,7 @@ import type {
   UpdateTaskInput,
 } from "./types/models";
 
-type Screen = "today" | "focus" | "study";
+type Screen = "today" | "focus" | "study" | "parking" | "review";
 
 const DEFAULT_SETTINGS: TimerSettings = {
   workMinutes: 25,
@@ -81,18 +98,68 @@ export function App() {
 
   const [recentSessions, setRecentSessions] = useState<FocusSession[]>([]);
   const [studyNotes, setStudyNotes] = useState<Note[]>([]);
+  const [parkingItems, setParkingItems] = useState<ParkingLotItem[]>([]);
+  const [reviewStats, setReviewStats] = useState<DailyReviewStats | null>(null);
   const [platformInfo, setPlatformInfo] = useState<PlatformInfo | null>(null);
+
+  const [ambientTrack, setAmbientTrack] = useState<AmbientTrack>("off");
+  const [ambientVolume, setAmbientVolume] = useState<number>(() => {
+    const saved = Number(localStorage.getItem("lockin_ambient_vol"));
+    return !Number.isNaN(saved) && saved >= 5 && saved <= 100 ? saved : 45;
+  });
 
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [quitModalOpen, setQuitModalOpen] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [parkingModalOpen, setParkingModalOpen] = useState(false);
+  const [fiveMinContinue, setFiveMinContinue] = useState<{
+    taskId: string;
+    remainingSeconds: number;
+  } | null>(null);
+
+  const [nudgeBanner, setNudgeBanner] = useState<NudgeEventPayload | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [completionBanner, setCompletionBanner] = useState<string | null>(null);
 
   const activeStudyTaskId = timer.taskId ?? selectedTaskId;
   const activeStudyTask =
     tasks.find((t) => t.id === activeStudyTaskId) ?? null;
+
+  const unreviewedParkingCount = parkingItems.filter((i) => !i.reviewed).length;
+
+  useEffect(() => {
+    ambientAudio.setVolume(ambientVolume);
+    return () => {
+      ambientAudio.stop();
+    };
+  }, [ambientVolume]);
+
+  const handleAmbientTrack = (next: AmbientTrack) => {
+    setAmbientTrack(next);
+    ambientAudio.setVolume(ambientVolume);
+    ambientAudio.setTrack(next);
+  };
+
+  const handleAmbientVolume = (vol: number) => {
+    setAmbientVolume(vol);
+    localStorage.setItem("lockin_ambient_vol", String(vol));
+    ambientAudio.setVolume(vol);
+  };
+
+  const refreshReviewAndSessions = useCallback(async () => {
+    if (!inTauri) return;
+    try {
+      const [sessions, stats] = await Promise.all([
+        api.listRecentSessions(10),
+        api.getDailyReviewStats(),
+      ]);
+      setRecentSessions(sessions);
+      setReviewStats(stats);
+    } catch {
+      // Ignore transient refresh error
+    }
+  }, [inTauri]);
 
   const refreshData = useCallback(async () => {
     if (!inTauri) return;
@@ -105,6 +172,8 @@ export function App() {
         timerSettings,
         savedSoundSettings,
         sessions,
+        parking,
+        stats,
         platform,
       ] = await Promise.all([
         api.getTodayDate(),
@@ -114,6 +183,8 @@ export function App() {
         api.getTimerSettings(),
         api.getSoundSettings(),
         api.listRecentSessions(10),
+        api.listParkingLotItems(),
+        api.getDailyReviewStats(),
         api.getPlatformInfo(),
       ]);
 
@@ -124,6 +195,8 @@ export function App() {
       setSettings(timerSettings);
       setSoundSettings(savedSoundSettings);
       setRecentSessions(sessions);
+      setParkingItems(parking);
+      setReviewStats(stats);
       setPlatformInfo(platform);
 
       setSelectedTaskId((prev) => {
@@ -164,13 +237,16 @@ export function App() {
   useEffect(() => {
     if (screen === "study") {
       void refreshNotes(activeStudyTaskId);
+    } else if (screen === "review") {
+      void refreshReviewAndSessions();
     }
-  }, [screen, activeStudyTaskId, refreshNotes]);
+  }, [screen, activeStudyTaskId, refreshNotes, refreshReviewAndSessions]);
 
   useEffect(() => {
     if (!inTauri) return;
     let unlistenState: (() => void) | undefined;
     let unlistenCompleted: (() => void) | undefined;
+    let unlistenNudge: (() => void) | undefined;
 
     void api
       .onTimerState((snap) => {
@@ -187,20 +263,40 @@ export function App() {
         } else {
           sounds.breakComplete(soundSettingsRef.current);
         }
-        setCompletionBanner(
-          `${phaseLabel(payload.completedPhase)} finished — ready for ${phaseLabel(payload.nextPhase)}.`
-        );
-        void api.listRecentSessions(10).then(setRecentSessions);
+
+        if (
+          payload.mode === "five_min" &&
+          payload.remainingFullWorkSeconds >= 60
+        ) {
+          setFiveMinContinue({
+            taskId: payload.taskId,
+            remainingSeconds: payload.remainingFullWorkSeconds,
+          });
+        } else {
+          setCompletionBanner(
+            `${phaseLabel(payload.completedPhase)} finished — ready for ${phaseLabel(payload.nextPhase)}.`
+          );
+        }
+        void refreshReviewAndSessions();
       })
       .then((fn) => {
         unlistenCompleted = fn;
       });
 
+    void api
+      .onNudgeReminder((payload) => {
+        setNudgeBanner(payload);
+      })
+      .then((fn) => {
+        unlistenNudge = fn;
+      });
+
     return () => {
       unlistenState?.();
       unlistenCompleted?.();
+      unlistenNudge?.();
     };
-  }, [inTauri]);
+  }, [inTauri, refreshReviewAndSessions]);
 
   useEffect(() => {
     if (timer.status === "running" || timer.status === "paused") {
@@ -210,22 +306,48 @@ export function App() {
     }
   }, [timer.status, timer.remainingSeconds, timer.phase]);
 
-  const handleStartSession = useCallback(async () => {
-    const targetTaskId = timer.taskId ?? selectedTaskId;
-    if (!targetTaskId) {
-      setErrorMessage("Pick a task first before starting a focus session.");
-      return;
-    }
-    setCompletionBanner(null);
-    sounds.unlock();
-    try {
-      const snap = await api.startFocusSession(targetTaskId, timer.phase);
-      setTimer(snap);
-      sounds.sessionStart(soundSettingsRef.current);
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : String(err));
-    }
-  }, [timer.taskId, timer.phase, selectedTaskId]);
+  const handleStartSession = useCallback(
+    async (opts?: {
+      taskId?: string;
+      phase?: TimerPhase;
+      mode?: string;
+      customSeconds?: number;
+    }) => {
+      const targetTaskId = opts?.taskId ?? timer.taskId ?? selectedTaskId;
+      if (!targetTaskId) {
+        setErrorMessage("Pick a task first before starting a focus session.");
+        return;
+      }
+      setCompletionBanner(null);
+      setNudgeBanner(null);
+      sounds.unlock();
+      try {
+        const snap = await api.startFocusSession(
+          targetTaskId,
+          opts?.phase ?? timer.phase,
+          opts?.mode,
+          opts?.customSeconds
+        );
+        setTimer(snap);
+        sounds.sessionStart(soundSettingsRef.current);
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [timer.taskId, timer.phase, selectedTaskId]
+  );
+
+  const handleStartFiveMin = useCallback(
+    async (overrideTaskId?: string) => {
+      await handleStartSession({
+        taskId: overrideTaskId,
+        phase: "work",
+        mode: "five_min",
+        customSeconds: 300,
+      });
+    },
+    [handleStartSession]
+  );
 
   const handlePause = useCallback(async () => {
     try {
@@ -243,8 +365,19 @@ export function App() {
     }
   }, []);
 
+  // Keyboard shortcuts (Ctrl+Shift+P works even inside inputs!)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.shiftKey &&
+        event.key.toLowerCase() === "p"
+      ) {
+        event.preventDefault();
+        setParkingModalOpen(true);
+        return;
+      }
+
       const target = event.target as HTMLElement | null;
       const inEditable =
         target &&
@@ -258,6 +391,8 @@ export function App() {
         taskModalOpen ||
         quitModalOpen ||
         settingsModalOpen ||
+        parkingModalOpen ||
+        fiveMinContinue !== null ||
         rolloverCandidates.length > 0 ||
         timer.status === "awaiting_sleep_decision"
       ) {
@@ -270,6 +405,13 @@ export function App() {
         setScreen("focus");
       } else if (event.key === "3") {
         setScreen("study");
+      } else if (event.key === "4") {
+        setScreen("parking");
+      } else if (event.key === "5") {
+        setScreen("review");
+      } else if (event.key === "p" || event.key === "P") {
+        event.preventDefault();
+        setParkingModalOpen(true);
       } else if (
         (event.key === "n" || event.key === "N") &&
         screen === "today"
@@ -296,6 +438,8 @@ export function App() {
     taskModalOpen,
     quitModalOpen,
     settingsModalOpen,
+    parkingModalOpen,
+    fiveMinContinue,
     rolloverCandidates.length,
     timer.status,
     handleStartSession,
@@ -395,6 +539,9 @@ export function App() {
   const handleStartFocusWithTask = (taskId: string) => {
     setSelectedTaskId(taskId);
     setScreen("focus");
+    if (inTauri && timer.status === "idle") {
+      void api.armStartNudge(taskId).catch(() => {});
+    }
   };
 
   const handleOpenStudyTask = (taskId: string) => {
@@ -414,14 +561,14 @@ export function App() {
   const handleStopEarly = async (reason: string) => {
     const snap = await api.stopTimerEarly(reason);
     setTimer(snap);
-    setRecentSessions(await api.listRecentSessions(10));
+    await refreshReviewAndSessions();
   };
 
   const handleResolveSleep = async (countTime: boolean) => {
     try {
       const snap = await api.resolveSleep(countTime);
       setTimer(snap);
-      setRecentSessions(await api.listRecentSessions(10));
+      await refreshReviewAndSessions();
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : String(err));
     }
@@ -485,10 +632,52 @@ export function App() {
     await refreshNotes(activeStudyTaskId);
   };
 
-  const navItems: { id: Screen; label: string; keyHint: string; icon: typeof CheckSquare }[] = [
+  const handleAddParkingItem = async (content: string) => {
+    await api.addParkingLotItem(content, timer.sessionId);
+    setParkingItems(await api.listParkingLotItems());
+  };
+
+  const handleUpdateParkingItem = async (id: string, content: string) => {
+    await api.updateParkingLotItem(id, content);
+    setParkingItems(await api.listParkingLotItems());
+  };
+
+  const handleToggleParkingReviewed = async (id: string, reviewed: boolean) => {
+    await api.setParkingLotReviewed(id, reviewed);
+    setParkingItems(await api.listParkingLotItems());
+  };
+
+  const handleConvertParkingToTask = async (
+    itemId: string,
+    firstStep: string
+  ) => {
+    await api.convertParkingLotToTask(itemId, firstStep);
+    await refreshData();
+  };
+
+  const handleDeleteParkingItem = async (id: string) => {
+    await api.deleteParkingLotItem(id);
+    setParkingItems(await api.listParkingLotItems());
+  };
+
+  const navItems: {
+    id: Screen;
+    label: string;
+    keyHint: string;
+    badge?: number;
+    icon: typeof CheckSquare;
+  }[] = [
     { id: "today", label: "Today", keyHint: "1", icon: CheckSquare },
     { id: "focus", label: "Focus", keyHint: "2", icon: Timer },
     { id: "study", label: "Study", keyHint: "3", icon: BookOpen },
+    {
+      id: "parking",
+      label: "Mind Dump",
+      keyHint: "4",
+      badge: unreviewedParkingCount || undefined,
+      icon: NotebookPen,
+    },
+    { id: "review", label: "Review", keyHint: "5", icon: BarChart3 },
   ];
 
   return (
@@ -496,35 +685,46 @@ export function App() {
       {/* Native-style left desktop rail */}
       <aside
         aria-label="Primary navigation"
-        className="flex w-52 shrink-0 flex-col justify-between border-r border-line bg-rail px-3 py-5"
+        className="flex w-56 shrink-0 flex-col justify-between border-r border-line bg-rail px-3 py-5"
       >
-        <div>
-          {/* Bespoke minimal LockIn mark */}
-          <div className="mb-7 flex items-center gap-2.5 px-2.5">
-            <svg
-              viewBox="0 0 24 24"
-              className="h-5 w-5 text-accent"
-              fill="none"
-              aria-hidden="true"
-            >
-              <rect
-                x="3"
-                y="3"
-                width="18"
-                height="18"
-                rx="4"
-                stroke="currentColor"
-                strokeWidth="1.6"
-              />
-              <circle cx="12" cy="12" r="3" fill="currentColor" />
-            </svg>
-            <span className="text-sm font-semibold tracking-[-0.015em] text-ink">
-              LockIn
-            </span>
+        <div className="space-y-6">
+          <div className="flex items-center justify-between px-2.5">
+            <div className="flex items-center gap-2.5">
+              <svg
+                viewBox="0 0 24 24"
+                className="h-5 w-5 text-accent"
+                fill="none"
+                aria-hidden="true"
+              >
+                <rect
+                  x="3"
+                  y="3"
+                  width="18"
+                  height="18"
+                  rx="4"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                />
+                <circle cx="12" cy="12" r="3" fill="currentColor" />
+              </svg>
+              <span className="text-sm font-semibold tracking-[-0.015em] text-ink">
+                LockIn
+              </span>
+            </div>
+            {reviewStats ? (
+              <button
+                type="button"
+                onClick={() => setScreen("review")}
+                title="Total study hours logged"
+                className="rounded bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-muted hover:text-accent tabular-nums"
+              >
+                {formatStudyHours(reviewStats.totalLifetimeFocusSeconds)}
+              </button>
+            ) : null}
           </div>
 
           <nav className="space-y-1">
-            {navItems.map(({ id, label, keyHint, icon: Icon }) => {
+            {navItems.map(({ id, label, keyHint, badge, icon: Icon }) => {
               const active = screen === id;
               return (
                 <button
@@ -545,22 +745,42 @@ export function App() {
                     />
                     {label}
                   </span>
-                  <kbd className="font-mono text-[10px] text-ink-faint">
-                    {keyHint}
-                  </kbd>
+                  <span className="flex items-center gap-1.5">
+                    {badge ? (
+                      <span className="rounded bg-accent/15 px-1.5 py-0.5 font-mono text-[10px] text-accent tabular-nums">
+                        {badge}
+                      </span>
+                    ) : null}
+                    <kbd className="font-mono text-[10px] text-ink-faint">
+                      {keyHint}
+                    </kbd>
+                  </span>
                 </button>
               );
             })}
           </nav>
+
+          {/* Quick-capture thought trigger */}
+          <button
+            type="button"
+            onClick={() => setParkingModalOpen(true)}
+            className="flex w-full items-center justify-between rounded-lg border border-dashed border-line-strong px-2.5 py-2 text-xs text-ink-muted transition hover:border-accent hover:text-ink"
+          >
+            <span className="flex items-center gap-2">
+              <NotebookPen className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+              Park a thought
+            </span>
+            <kbd className="font-mono text-[10px] text-ink-faint">P</kbd>
+          </button>
         </div>
 
-        {/* Bottom rail: live running timer status + quick timer/sound settings */}
+        {/* Bottom rail: Study audio (Brown Noise / Lo-Fi) + live timer + settings */}
         <div className="space-y-2.5 border-t border-line pt-4">
           {timer.status === "running" || timer.status === "paused" ? (
             <button
               type="button"
               onClick={() => setScreen("focus")}
-              className="w-full rounded-lg border border-line-strong bg-surface px-3 py-2.5 text-left transition hover:border-accent/60"
+              className="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-left transition hover:border-accent/60"
             >
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[10px] uppercase tracking-wider text-accent">
@@ -570,35 +790,36 @@ export function App() {
                   {phaseLabel(timer.phase)}
                 </span>
               </div>
-              <p className="mt-1 font-mono text-lg font-medium text-ink tabular-nums">
+              <p className="mt-0.5 font-mono text-lg font-medium text-ink tabular-nums">
                 {formatCountdown(timer.remainingSeconds)}
               </p>
             </button>
           ) : null}
 
+          <AmbientSoundBar
+            track={ambientTrack}
+            volume={ambientVolume}
+            onSelectTrack={handleAmbientTrack}
+            onVolumeChange={handleAmbientVolume}
+          />
+
           <button
             type="button"
             onClick={() => setSettingsModalOpen(true)}
-            className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs text-ink-muted transition hover:bg-surface hover:text-ink"
+            className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs text-ink-muted transition hover:bg-surface hover:text-ink"
           >
             <span className="flex items-center gap-2">
               <SlidersHorizontal className="h-3.5 w-3.5 text-ink-faint" />
-              Timer &amp; sound
+              Timer &amp; chime
             </span>
             <span className="font-mono text-[10px] text-ink-faint">
               {settings.workMinutes}m
             </span>
           </button>
 
-          {platformInfo?.isWayland ? (
-            <p className="px-2.5 font-mono text-[10px] text-ink-faint">
-              Wayland · offline
-            </p>
-          ) : (
-            <p className="px-2.5 font-mono text-[10px] text-ink-faint">
-              Local · offline
-            </p>
-          )}
+          <p className="px-2.5 font-mono text-[10px] text-ink-faint">
+            {platformInfo?.isWayland ? "Wayland · offline" : "Local · offline"}
+          </p>
         </div>
       </aside>
 
@@ -611,6 +832,42 @@ export function App() {
               npm run tauri dev
             </code>{" "}
             for SQLite, PDF reader, and native timer.
+          </div>
+        ) : null}
+
+        {/* Gentle 10-minute start nudge banner */}
+        {nudgeBanner ? (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 border-b border-accent/35 bg-accent/10 px-6 py-2.5 text-xs text-ink"
+          >
+            <span>
+              Ready to begin{" "}
+              <strong className="font-semibold">{nudgeBanner.taskTitle}</strong>
+              ? First step →{" "}
+              <span className="text-ink-muted">{nudgeBanner.firstStep}</span>
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedTaskId(nudgeBanner.taskId);
+                  setScreen("focus");
+                  void handleStartFiveMin(nudgeBanner.taskId);
+                }}
+                className="inline-flex items-center gap-1 rounded-md bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-ink hover:bg-accent-hover"
+              >
+                <Zap className="h-3 w-3" aria-hidden="true" />
+                Just 5 minutes
+              </button>
+              <button
+                type="button"
+                onClick={() => setNudgeBanner(null)}
+                className="text-ink-muted underline underline-offset-2 hover:text-ink"
+              >
+                Dismiss
+              </button>
+            </div>
           </div>
         ) : null}
 
@@ -644,20 +901,44 @@ export function App() {
             <FocusScreen
               tasks={tasks}
               selectedTaskId={selectedTaskId}
-              onSelectTask={setSelectedTaskId}
+              onSelectTask={(id) => {
+                setSelectedTaskId(id);
+                if (inTauri && timer.status === "idle") {
+                  void api.armStartNudge(id).catch(() => {});
+                }
+              }}
               timer={timer}
               settings={settings}
               recentSessions={recentSessions}
               completionBanner={completionBanner}
               onDismissBanner={() => setCompletionBanner(null)}
               onStart={() => void handleStartSession()}
+              onStartFiveMin={() => void handleStartFiveMin()}
               onPause={() => void handlePause()}
               onResume={() => void handleResume()}
               onRequestStopEarly={() => setQuitModalOpen(true)}
               onChangePhase={(phase) => void handleChangePhase(phase)}
               onOpenTimerSettings={() => setSettingsModalOpen(true)}
+              onOpenParkingLotQuick={() => setParkingModalOpen(true)}
+              onGoToParkingLot={() => setScreen("parking")}
+              unreviewedParkingCount={unreviewedParkingCount}
               onGoToToday={() => setScreen("today")}
               onOpenStudyTask={handleOpenStudyTask}
+            />
+          ) : screen === "parking" ? (
+            <ParkingLotScreen
+              items={parkingItems}
+              currentPhase={timer.phase}
+              onAdd={handleAddParkingItem}
+              onUpdate={handleUpdateParkingItem}
+              onToggleReviewed={handleToggleParkingReviewed}
+              onConvertToTask={handleConvertParkingToTask}
+              onDelete={handleDeleteParkingItem}
+            />
+          ) : screen === "review" ? (
+            <ReviewScreen
+              stats={reviewStats}
+              onStartFocus={() => setScreen("focus")}
             />
           ) : activeStudyTask?.resourceType === "pdf" ? (
             <PdfStudyScreen
@@ -671,6 +952,7 @@ export function App() {
               onResumeTimer={() => void handleResume()}
               onRequestStopEarly={() => setQuitModalOpen(true)}
               onOpenSettings={() => setSettingsModalOpen(true)}
+              onOpenParkingLot={() => setParkingModalOpen(true)}
               onAddNote={handleAddPdfNote}
               onUpdateNote={handleUpdateNote}
               onDeleteNote={handleDeleteNote}
@@ -687,6 +969,7 @@ export function App() {
               onResumeTimer={() => void handleResume()}
               onRequestStopEarly={() => setQuitModalOpen(true)}
               onOpenSettings={() => setSettingsModalOpen(true)}
+              onOpenParkingLot={() => setParkingModalOpen(true)}
               onAddNote={handleAddYoutubeNote}
               onUpdateNote={handleUpdateNote}
               onDeleteNote={handleDeleteNote}
@@ -741,6 +1024,38 @@ export function App() {
         soundSettings={soundSettings}
         onClose={() => setSettingsModalOpen(false)}
         onSave={handleSaveTimerSettings}
+      />
+
+      <ParkingLotModal
+        open={parkingModalOpen}
+        onClose={() => setParkingModalOpen(false)}
+        onSave={handleAddParkingItem}
+      />
+
+      <FiveMinContinueModal
+        open={fiveMinContinue !== null}
+        remainingMinutes={
+          fiveMinContinue
+            ? Math.max(1, Math.round(fiveMinContinue.remainingSeconds / 60))
+            : 20
+        }
+        onContinue={async () => {
+          if (!fiveMinContinue) return;
+          const { taskId, remainingSeconds } = fiveMinContinue;
+          setFiveMinContinue(null);
+          await handleStartSession({
+            taskId,
+            phase: "work",
+            mode: "pomodoro",
+            customSeconds: remainingSeconds,
+          });
+        }}
+        onFinishHere={() => {
+          setFiveMinContinue(null);
+          setCompletionBanner(
+            "5-minute start logged — take a breather whenever you're ready."
+          );
+        }}
       />
     </div>
   );

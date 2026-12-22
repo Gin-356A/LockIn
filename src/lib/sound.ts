@@ -33,6 +33,11 @@ export const TONE_OPTIONS: ToneOption[] = [
     label: "Wood Tap",
     description: "Subtle acoustic marimba knock",
   },
+  {
+    id: "lofi",
+    label: "Lo-Fi Rhodes",
+    description: "Warm mellow lo-fi piano chord",
+  },
 ];
 
 let audioCtx: AudioContext | null = null;
@@ -145,6 +150,21 @@ function playPresetComplete(
         playTone(ctx, 480, 0, 0.08, 0.19 * scale, "triangle");
         playTone(ctx, 640, 0.13, 0.09, 0.19 * scale, "triangle");
         playTone(ctx, 820, 0.26, 0.13, 0.2 * scale, "triangle");
+      }
+      break;
+
+    case "lofi":
+      if (isBreak) {
+        // Gentle Cmaj7 strum
+        playTone(ctx, 261.63, 0, 0.75, 0.13 * scale, "triangle");
+        playTone(ctx, 329.63, 0.05, 0.75, 0.11 * scale, "sine");
+        playTone(ctx, 493.88, 0.1, 0.85, 0.11 * scale, "sine");
+      } else {
+        // Warm nostalgic Fmaj9 lo-fi Rhodes chord
+        playTone(ctx, 349.23, 0, 1.1, 0.13 * scale, "triangle"); // F4
+        playTone(ctx, 440.0, 0.05, 1.15, 0.12 * scale, "sine"); // A4
+        playTone(ctx, 523.25, 0.1, 1.2, 0.11 * scale, "sine"); // C5
+        playTone(ctx, 659.25, 0.16, 1.3, 0.1 * scale, "triangle"); // E5
       }
       break;
   }

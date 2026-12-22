@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatCountdown,
   formatHumanDuration,
+  formatStudyHours,
   phaseLabel,
   progressPercent,
 } from "./time";
@@ -15,11 +16,15 @@ describe("time helpers", () => {
     expect(formatCountdown(-10)).toBe("00:00");
   });
 
-  it("formats human-readable durations", () => {
+  it("formats human-readable durations and study hours", () => {
     expect(formatHumanDuration(45)).toBe("45s");
     expect(formatHumanDuration(300)).toBe("5m");
     expect(formatHumanDuration(325)).toBe("5m 25s");
     expect(formatHumanDuration(3900)).toBe("1h 5m");
+    expect(formatStudyHours(0)).toBe("0m");
+    expect(formatStudyHours(1800)).toBe("30m");
+    expect(formatStudyHours(5400)).toBe("1.5 hrs");
+    expect(formatStudyHours(36000)).toBe("10.0 hrs");
   });
 
   it("returns readable labels and clamped percentages", () => {

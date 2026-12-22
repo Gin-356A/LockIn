@@ -58,7 +58,8 @@ export type SoundTone =
   | "chime"
   | "singing_bowl"
   | "digital"
-  | "woodblock";
+  | "woodblock"
+  | "lofi";
 
 export interface SoundSettings {
   enabled: boolean;
@@ -107,9 +108,48 @@ export interface PlatformInfo {
 export interface TimerCompletedPayload {
   sessionId: string;
   taskId: string;
+  mode: string;
   completedPhase: TimerPhase;
   nextPhase: TimerPhase;
   actualSeconds: number;
+  remainingFullWorkSeconds: number;
+}
+
+export interface NudgeEventPayload {
+  taskId: string;
+  taskTitle: string;
+  firstStep: string;
+}
+
+export interface ParkingLotItem {
+  id: string;
+  sessionId: string | null;
+  content: string;
+  reviewed: boolean;
+  convertedTaskId: string | null;
+  createdAt: number;
+}
+
+export interface QuitReasonCount {
+  reason: string;
+  count: number;
+}
+
+export interface DayFocusSummary {
+  date: string;
+  focusSeconds: number;
+  completedSessions: number;
+}
+
+export interface DailyReviewStats {
+  todayDate: string;
+  totalLifetimeFocusSeconds: number;
+  todayFocusSeconds: number;
+  todayCompletedSessions: number;
+  todayTasksDone: number;
+  todayEarlyQuits: number;
+  todayQuitReasons: QuitReasonCount[];
+  last7Days: DayFocusSummary[];
 }
 
 export type NoteSourceType = "pdf" | "youtube" | "general";
