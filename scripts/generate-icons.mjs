@@ -56,21 +56,21 @@ function renderIconRGBA(size) {
         continue;
       }
 
-      // Base dark zinc-900 background (#18181b) with subtle border
-      let r = 24, g = 24, b = 27, a = 255;
+      // Base warm dark charcoal background (#161614)
+      let r = 22, g = 22, b = 20, a = 255;
 
       if (dist > radius * 0.96 && dist <= radius * 1.06) {
-        r = 39; g = 39; b = 42;
+        r = 46; g = 44; b = 39;
       }
 
-      // Calm emerald focus ring (#10b981)
+      // Warm brass focus ring (#d6a354)
       if (dist >= ringInner && dist <= ringOuter) {
-        r = 16; g = 185; b = 129;
+        r = 214; g = 163; b = 84;
       }
 
-      // Center emerald focus dot (#34d399)
+      // Warm center dot (#e3b46a)
       if (dist <= dotRadius) {
-        r = 52; g = 211; b = 153;
+        r = 227; g = 180; b = 106;
       }
 
       buf[idx] = r;

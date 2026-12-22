@@ -28,21 +28,21 @@ export function SleepRecoveryModal({
     <ModalDialog
       open={open}
       title="Welcome back"
-      description={`Your laptop was asleep or paused for ${formatHumanDuration(sleepSeconds)}.`}
+      description={`Your computer slept for ${formatHumanDuration(sleepSeconds)}.`}
       preventDismiss
     >
-      <p className="text-sm text-zinc-300">
-        Would you like to count that time toward your current session, or
-        discard it and pick up right where you left off?
+      <p className="text-xs leading-relaxed text-ink-muted">
+        Would you like to count that time toward your session, or discard it and
+        resume right where you left off?
       </p>
 
-      <div className="mt-5 flex flex-wrap items-center justify-end gap-2.5">
+      <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
         <button
           type="button"
           autoFocus
           disabled={busy}
           onClick={() => handleChoice(false)}
-          className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-2 text-sm font-medium text-zinc-100 transition hover:bg-zinc-700 disabled:opacity-50"
+          className="rounded-lg border border-line-strong bg-surface-2 px-3.5 py-2 text-xs font-medium text-ink transition hover:border-ink-faint disabled:opacity-50"
         >
           Discard sleep time
         </button>
@@ -50,7 +50,7 @@ export function SleepRecoveryModal({
           type="button"
           disabled={busy}
           onClick={() => handleChoice(true)}
-          className="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-50"
+          className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-hover disabled:opacity-50"
         >
           Count this time
         </button>

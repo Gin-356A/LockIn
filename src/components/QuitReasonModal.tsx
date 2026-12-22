@@ -61,7 +61,7 @@ export function QuitReasonModal({
       open={open}
       onClose={onClose}
       title="Stopping early?"
-      description="No judgment — noting why helps you spot patterns in your daily review."
+      description="No guilt — noting why helps spot patterns in your daily review."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-2 gap-2">
@@ -75,10 +75,10 @@ export function QuitReasonModal({
                   setSelected(reason);
                   setError(null);
                 }}
-                className={`rounded-xl border px-3 py-2.5 text-left text-sm transition ${
+                className={`rounded-lg border px-3 py-2 text-left text-xs font-medium transition ${
                   active
-                    ? "border-emerald-500 bg-emerald-500/15 text-emerald-200"
-                    : "border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700"
+                    ? "border-accent bg-accent/10 text-ink"
+                    : "border-line bg-desk text-ink-muted hover:border-line-strong hover:text-ink"
                 }`}
               >
                 {reason}
@@ -91,7 +91,7 @@ export function QuitReasonModal({
           <div>
             <label
               htmlFor={customId}
-              className="block text-sm font-medium text-zinc-200"
+              className="block text-xs font-medium text-ink-muted"
             >
               Brief reason
             </label>
@@ -103,7 +103,7 @@ export function QuitReasonModal({
               value={customReason}
               onChange={(e) => setCustomReason(e.target.value)}
               placeholder="e.g., Needed to look up notes first"
-              className="mt-1.5 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+              className="mt-1.5 w-full rounded-lg border border-line-strong bg-desk px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
             />
           </div>
         ) : null}
@@ -114,21 +114,21 @@ export function QuitReasonModal({
           </p>
         ) : null}
 
-        <div className="flex items-center justify-end gap-2.5 pt-1">
+        <div className="flex items-center justify-end gap-2 pt-1">
           <button
             type="button"
             autoFocus={selected !== "Other"}
             onClick={onClose}
-            className="rounded-xl px-4 py-2 text-sm font-medium text-zinc-300 transition hover:bg-zinc-800"
+            className="rounded-lg px-3.5 py-2 text-xs font-medium text-ink-muted transition hover:bg-surface-2 hover:text-ink"
           >
             Keep going
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="rounded-xl bg-zinc-100 px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-white disabled:opacity-50"
+            className="rounded-lg bg-ink px-4 py-2 text-xs font-semibold text-desk transition hover:bg-white disabled:opacity-50"
           >
-            {saving ? "Stopping..." : "Stop session"}
+            {saving ? "Stopping…" : "Stop session"}
           </button>
         </div>
       </form>

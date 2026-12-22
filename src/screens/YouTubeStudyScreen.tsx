@@ -263,7 +263,7 @@ export function YouTubeStudyScreen({
   };
 
   return (
-    <div className="flex h-[calc(100vh-7.2rem)] flex-col gap-3">
+    <div className="flex h-full flex-col gap-3">
       {/* Top Timer Bar */}
       <TimerBar
         task={task}
@@ -278,14 +278,14 @@ export function YouTubeStudyScreen({
       {/* Video + Notes split layout */}
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[1fr_20rem]">
         {/* Left: Distraction-free YouTube player */}
-        <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/60">
+        <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-surface">
           {/* Player toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2 text-xs">
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={onBack}
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-ink-muted transition hover:bg-surface-2 hover:text-ink"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 Back
@@ -296,7 +296,7 @@ export function YouTubeStudyScreen({
                   setUrlDraft(task.youtubeUrl ?? "");
                   setUrlEditorOpen((v) => !v);
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 px-2 py-1 text-zinc-300 transition hover:border-zinc-700 hover:bg-zinc-800"
+                className="inline-flex items-center gap-1 rounded-md border border-line-strong px-2 py-1 text-ink-muted transition hover:border-ink-faint hover:text-ink"
               >
                 <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
                 {task.youtubeUrl ? "Change link" : "Add YouTube link"}
@@ -306,7 +306,7 @@ export function YouTubeStudyScreen({
                   type="button"
                   onClick={handleOpenInBrowser}
                   title="Open in browser"
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-200"
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-ink-muted transition hover:bg-surface-2 hover:text-ink"
                 >
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                   Browser
@@ -314,34 +314,32 @@ export function YouTubeStudyScreen({
               ) : null}
             </div>
 
-            {/* Playback speed & timestamp */}
             <div className="flex items-center gap-1.5">
-              <Gauge className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
+              <Gauge className="h-3.5 w-3.5 text-ink-faint" aria-hidden="true" />
               {SPEED_OPTIONS.map((rate) => (
                 <button
                   key={rate}
                   type="button"
                   onClick={() => handleSpeedChange(rate)}
-                  className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] transition ${
+                  className={`rounded px-1.5 py-0.5 font-mono text-[11px] transition ${
                     speed === rate
-                      ? "bg-emerald-500 font-semibold text-zinc-950"
-                      : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                      ? "bg-accent font-semibold text-accent-ink"
+                      : "text-ink-muted hover:bg-surface-2 hover:text-ink"
                   }`}
                 >
                   {rate}x
                 </button>
               ))}
-              <span className="ml-1.5 rounded bg-zinc-950 px-2 py-0.5 font-mono text-[11px] text-zinc-300 tabular-nums">
+              <span className="ml-1.5 rounded bg-desk px-2 py-0.5 font-mono text-[11px] text-ink-muted tabular-nums">
                 {formatCountdown(currentSeconds)}
               </span>
             </div>
           </div>
 
-          {/* Inline URL changer */}
           {urlEditorOpen ? (
             <form
               onSubmit={(e) => void handleSaveUrl(e)}
-              className="border-b border-zinc-800 bg-zinc-950/90 p-3 space-y-2"
+              className="space-y-2 border-b border-line bg-desk p-3"
             >
               <div className="flex flex-wrap gap-2">
                 <input
@@ -350,11 +348,11 @@ export function YouTubeStudyScreen({
                   value={urlDraft}
                   onChange={(e) => setUrlDraft(e.target.value)}
                   placeholder="Paste a YouTube video or playlist link…"
-                  className="min-w-0 flex-1 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+                  className="min-w-0 flex-1 rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
                 />
                 <button
                   type="submit"
-                  className="rounded-xl bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+                  className="rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover"
                 >
                   Load video
                 </button>
@@ -367,26 +365,25 @@ export function YouTubeStudyScreen({
             </form>
           ) : null}
 
-          {/* Video canvas + overlays */}
           <div className="relative flex flex-1 items-center justify-center bg-black">
             {!parsedLink ? (
               <div className="max-w-sm space-y-2 p-6 text-center">
-                <p className="text-sm font-medium text-zinc-200">
+                <p className="text-sm font-medium text-ink">
                   Paste a YouTube video or playlist link above
                 </p>
-                <p className="text-xs text-zinc-500">
+                <p className="text-xs text-ink-faint">
                   No home feed, search bar, or comments — just the lecture and
                   your timestamped notes.
                 </p>
               </div>
             ) : playerError ? (
-              <div className="max-w-md space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-6 text-center">
-                <AlertTriangle className="mx-auto h-8 w-8 text-amber-400" />
+              <div className="max-w-md space-y-4 rounded-xl border border-line bg-surface p-6 text-center">
+                <AlertTriangle className="mx-auto h-7 w-7 text-accent" />
                 <div>
-                  <h2 className="text-base font-semibold text-zinc-100">
+                  <h2 className="text-sm font-semibold text-ink">
                     {playerError.title}
                   </h2>
-                  <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                  <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
                     {playerError.explanation}
                   </p>
                 </div>
@@ -397,7 +394,7 @@ export function YouTubeStudyScreen({
                       setPlayerError(null);
                       setReloadNonce((n) => n + 1);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-800 px-3.5 py-2 text-xs font-medium text-zinc-100 hover:bg-zinc-700"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-surface-2 px-3.5 py-2 text-xs font-medium text-ink hover:border-ink-faint"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     Retry embed
@@ -405,7 +402,7 @@ export function YouTubeStudyScreen({
                   <button
                     type="button"
                     onClick={handleOpenInBrowser}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink hover:bg-accent-hover"
                   >
                     <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                     Open in browser
@@ -423,17 +420,18 @@ export function YouTubeStudyScreen({
                   className="h-full w-full border-0"
                 />
 
-                {/* Calm end-of-video cover to hide YouTube's suggested videos */}
                 {videoEnded ? (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-zinc-950/95 p-6 text-center">
-                    <CheckCircle2 className="h-10 w-10 text-emerald-400" />
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-desk/95 p-6 text-center">
+                    <CheckCircle2 className="h-9 w-9 text-sage" />
                     <div>
-                      <h2 className="text-lg font-semibold text-zinc-100">
+                      <h2
+                        className="text-lg font-normal text-ink"
+                        style={{ fontFamily: "var(--font-serif-display)" }}
+                      >
                         Video finished
                       </h2>
-                      <p className="mt-1 text-xs text-zinc-400">
-                        End-screen recommendations are hidden so you stay locked
-                        in.
+                      <p className="mt-1 text-xs text-ink-muted">
+                        Suggestions are hidden so you stay focused.
                       </p>
                     </div>
                     <div className="flex items-center gap-2.5">
@@ -443,15 +441,15 @@ export function YouTubeStudyScreen({
                           setVideoEnded(false);
                           sendPlayerCmd("replay");
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-4 py-2 text-xs font-medium text-ink hover:bg-surface-2"
                       >
                         <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                        Replay video
+                        Replay
                       </button>
                       <button
                         type="button"
                         onClick={onBack}
-                        className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+                        className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink hover:bg-accent-hover"
                       >
                         Back to Today
                       </button>
@@ -459,17 +457,16 @@ export function YouTubeStudyScreen({
                   </div>
                 ) : null}
 
-                {/* Gentle break banner when break phase is running */}
                 {(timer.phase === "short_break" ||
                   timer.phase === "long_break") &&
                 timer.status === "running" ? (
-                  <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full border border-emerald-500/40 bg-zinc-950/90 px-4 py-1.5 text-xs text-emerald-200 shadow-lg">
+                  <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-lg border border-sage/40 bg-desk/95 px-4 py-1.5 text-xs text-ink shadow-lg">
                     Break started — video paused automatically. Rest your eyes.
                   </div>
                 ) : null}
               </>
             ) : (
-              <p className="text-xs text-zinc-500">
+              <p className="text-xs text-ink-faint">
                 Starting local study player…
               </p>
             )}

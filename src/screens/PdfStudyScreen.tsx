@@ -376,7 +376,7 @@ export function PdfStudyScreen({
       : null;
 
   return (
-    <div className="flex h-[calc(100vh-7.2rem)] flex-col gap-3">
+    <div className="flex h-full flex-col gap-3">
       {/* Top Timer Bar */}
       <TimerBar
         task={task}
@@ -391,26 +391,26 @@ export function PdfStudyScreen({
       {/* Reader + Notes split layout */}
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[1fr_20rem]">
         {/* Left: PDF workspace */}
-        <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/60">
+        <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-surface">
           {/* PDF Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2 text-xs">
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={onBack}
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-ink-muted transition hover:bg-surface-2 hover:text-ink"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 Back
               </button>
-              <span className="hidden max-w-44 truncate text-zinc-400 sm:inline">
+              <span className="hidden max-w-44 truncate text-ink-faint sm:inline">
                 {task.pdfPath ? extractFileName(task.pdfPath) : "No PDF"}
               </span>
               <button
                 type="button"
                 onClick={() => void handleLocatePdf()}
                 title="Open a different PDF"
-                className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 px-2 py-1 text-zinc-300 transition hover:border-zinc-700 hover:bg-zinc-800"
+                className="inline-flex items-center gap-1 rounded-md border border-line-strong px-2 py-1 text-ink-muted transition hover:border-ink-faint hover:text-ink"
               >
                 <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
                 Change PDF
@@ -419,13 +419,12 @@ export function PdfStudyScreen({
 
             {pdfDoc ? (
               <div className="flex flex-wrap items-center gap-1.5">
-                {/* Page controls */}
                 <button
                   type="button"
                   disabled={currentPage <= 1}
                   onClick={() => goToPage(currentPage - 1)}
                   aria-label="Previous page"
-                  className="rounded-lg p-1 text-zinc-300 hover:bg-zinc-800 disabled:opacity-30"
+                  className="rounded-md p-1 text-ink-muted hover:bg-surface-2 hover:text-ink disabled:opacity-30"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -448,28 +447,27 @@ export function PdfStudyScreen({
                       if (!Number.isNaN(n)) goToPage(n);
                       else setPageInput(String(currentPage));
                     }}
-                    className="w-11 rounded-md border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 text-center font-mono text-xs text-zinc-100 tabular-nums focus:border-emerald-500 focus:outline-none"
+                    className="w-11 rounded border border-line-strong bg-desk px-1.5 py-0.5 text-center font-mono text-xs text-ink tabular-nums focus:border-accent focus:outline-none"
                   />
-                  <span className="text-zinc-500">/ {numPages}</span>
+                  <span className="text-ink-faint">/ {numPages}</span>
                 </form>
                 <button
                   type="button"
                   disabled={currentPage >= numPages}
                   onClick={() => goToPage(currentPage + 1)}
                   aria-label="Next page"
-                  className="rounded-lg p-1 text-zinc-300 hover:bg-zinc-800 disabled:opacity-30"
+                  className="rounded-md p-1 text-ink-muted hover:bg-surface-2 hover:text-ink disabled:opacity-30"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
 
-                <span className="mx-1 h-4 w-px bg-zinc-800" />
+                <span className="mx-1 h-4 w-px bg-line" />
 
-                {/* Zoom controls */}
                 <button
                   type="button"
                   onClick={() => setScale((s) => Math.max(0.5, Number((s - 0.15).toFixed(2))))}
                   aria-label="Zoom out"
-                  className="rounded-lg p-1 text-zinc-300 hover:bg-zinc-800"
+                  className="rounded-md p-1 text-ink-muted hover:bg-surface-2 hover:text-ink"
                 >
                   <ZoomOut className="h-4 w-4" />
                 </button>
@@ -477,7 +475,7 @@ export function PdfStudyScreen({
                   type="button"
                   onClick={() => void handleFitWidth()}
                   title="Fit width"
-                  className="rounded-lg px-1.5 py-0.5 font-mono text-zinc-300 hover:bg-zinc-800 tabular-nums"
+                  className="rounded-md px-1.5 py-0.5 font-mono text-ink-muted hover:bg-surface-2 hover:text-ink tabular-nums"
                 >
                   {Math.round(scale * 100)}%
                 </button>
@@ -485,20 +483,19 @@ export function PdfStudyScreen({
                   type="button"
                   onClick={() => setScale((s) => Math.min(2.5, Number((s + 0.15).toFixed(2))))}
                   aria-label="Zoom in"
-                  className="rounded-lg p-1 text-zinc-300 hover:bg-zinc-800"
+                  className="rounded-md p-1 text-ink-muted hover:bg-surface-2 hover:text-ink"
                 >
                   <ZoomIn className="h-4 w-4" />
                 </button>
 
-                <span className="mx-1 h-4 w-px bg-zinc-800" />
+                <span className="mx-1 h-4 w-px bg-line" />
 
-                {/* Page goal */}
                 <form
                   onSubmit={(e) => void handleSaveGoal(e)}
                   className="flex items-center gap-1"
                   title="Set target page goal for this session"
                 >
-                  <Target className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                  <Target className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
                   <input
                     type="number"
                     min={1}
@@ -508,22 +505,21 @@ export function PdfStudyScreen({
                     value={goalInput}
                     onChange={(e) => setGoalInput(e.target.value)}
                     onBlur={(e) => void handleSaveGoal(e)}
-                    className="w-16 rounded-md border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 font-mono text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+                    className="w-16 rounded border border-line-strong bg-desk px-1.5 py-0.5 font-mono text-xs text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
                   />
                 </form>
                 {goalStatus ? (
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                    className={`rounded px-2 py-0.5 font-mono text-[11px] ${
                       goalStatus === "Goal reached"
-                        ? "bg-emerald-500/20 text-emerald-300"
-                        : "bg-zinc-800 text-zinc-300"
+                        ? "bg-sage/20 text-sage"
+                        : "bg-desk text-ink-muted"
                     }`}
                   >
                     {goalStatus}
                   </span>
                 ) : null}
 
-                {/* Dark reading mode toggle */}
                 <button
                   type="button"
                   onClick={() => setDarkReading((d) => !d)}
@@ -533,10 +529,10 @@ export function PdfStudyScreen({
                       : "Switch to dark reading mode"
                   }
                   aria-label="Toggle dark reading mode"
-                  className={`rounded-lg p-1.5 transition ${
+                  className={`rounded-md p-1.5 transition ${
                     darkReading
-                      ? "bg-zinc-800 text-emerald-300"
-                      : "text-zinc-400 hover:bg-zinc-800"
+                      ? "bg-surface-2 text-accent"
+                      : "text-ink-muted hover:bg-surface-2"
                   }`}
                 >
                   {darkReading ? (
@@ -546,16 +542,15 @@ export function PdfStudyScreen({
                   )}
                 </button>
 
-                {/* Text search toggle */}
                 <button
                   type="button"
                   onClick={() => setSearchOpen((s) => !s)}
                   title="Search text in PDF (Ctrl+F)"
                   aria-label="Search text in PDF"
-                  className={`rounded-lg p-1.5 transition ${
+                  className={`rounded-md p-1.5 transition ${
                     searchOpen
-                      ? "bg-emerald-500/20 text-emerald-300"
-                      : "text-zinc-400 hover:bg-zinc-800"
+                      ? "bg-accent/15 text-accent"
+                      : "text-ink-muted hover:bg-surface-2"
                   }`}
                 >
                   <Search className="h-3.5 w-3.5" />
@@ -564,9 +559,8 @@ export function PdfStudyScreen({
             ) : null}
           </div>
 
-          {/* Search bar */}
           {searchOpen && pdfDoc ? (
-            <div className="border-b border-zinc-800 bg-zinc-950/80 px-3 py-2">
+            <div className="border-b border-line bg-desk px-3 py-2">
               <form
                 onSubmit={(e) => void handleSearch(e)}
                 className="flex items-center gap-2"
@@ -577,12 +571,12 @@ export function PdfStudyScreen({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search text across pages…"
-                  className="flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+                  className="flex-1 rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={searching}
-                  className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
+                  className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-50"
                 >
                   {searching ? "Searching…" : "Find"}
                 </button>
@@ -593,7 +587,7 @@ export function PdfStudyScreen({
                     setSearchHits([]);
                   }}
                   aria-label="Close search"
-                  className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800"
+                  className="rounded-md p-1 text-ink-muted hover:bg-surface-2"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -606,43 +600,42 @@ export function PdfStudyScreen({
                       key={`${hit.page}-${idx}`}
                       type="button"
                       onClick={() => goToPage(hit.page)}
-                      className="max-w-full truncate rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-left text-[11px] text-zinc-300 hover:border-emerald-500/50 hover:text-emerald-200"
+                      className="max-w-full truncate rounded-md border border-line bg-surface px-2.5 py-1 text-left text-[11px] text-ink-muted hover:border-accent hover:text-ink"
                     >
-                      <span className="mr-1.5 font-mono font-semibold text-emerald-400">
-                        p. {hit.page}
+                      <span className="mr-1.5 font-mono font-semibold text-accent">
+                        p.{hit.page}
                       </span>
                       {hit.snippet}
                     </button>
                   ))}
                 </div>
               ) : searchQuery.trim() && !searching ? (
-                <p className="mt-1.5 text-[11px] text-zinc-500">
+                <p className="mt-1.5 text-[11px] text-ink-faint">
                   Press Find to search all {numPages} pages.
                 </p>
               ) : null}
             </div>
           ) : null}
 
-          {/* Canvas / Error states */}
           <div
             ref={viewerRef}
-            className="flex flex-1 items-start justify-center overflow-auto bg-zinc-950/90 p-6"
+            className="flex flex-1 items-start justify-center overflow-auto bg-rail p-6"
           >
             {loading ? (
-              <div className="my-auto text-center text-sm text-zinc-400">
+              <div className="my-auto text-center text-xs text-ink-muted">
                 Opening PDF…
               </div>
             ) : loadError?.kind === "password" ? (
               <form
                 onSubmit={(e) => void handleUnlockPassword(e)}
-                className="my-auto w-full max-w-sm space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-6 text-center"
+                className="my-auto w-full max-w-sm space-y-4 rounded-xl border border-line bg-surface p-6 text-center"
               >
-                <Lock className="mx-auto h-8 w-8 text-amber-400" />
+                <Lock className="mx-auto h-7 w-7 text-accent" />
                 <div>
-                  <h2 className="text-base font-semibold text-zinc-100">
+                  <h2 className="text-sm font-semibold text-ink">
                     Password-protected PDF
                   </h2>
-                  <p className="mt-1 text-xs text-zinc-400">
+                  <p className="mt-1 text-xs text-ink-muted">
                     {loadError.message}
                   </p>
                 </div>
@@ -653,48 +646,48 @@ export function PdfStudyScreen({
                   value={passwordInput}
                   onChange={(e) => setPasswordInput(e.target.value)}
                   placeholder="Enter PDF password"
-                  className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-line-strong bg-desk px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
                 />
                 <button
                   type="submit"
-                  className="w-full rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-emerald-400"
+                  className="w-full rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink hover:bg-accent-hover"
                 >
                   Unlock PDF
                 </button>
               </form>
             ) : loadError ? (
-              <div className="my-auto max-w-md space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-6 text-center">
+              <div className="my-auto max-w-md space-y-4 rounded-xl border border-line bg-surface p-6 text-center">
                 {loadError.kind === "missing" ? (
-                  <FileText className="mx-auto h-8 w-8 text-zinc-400" />
+                  <FileText className="mx-auto h-7 w-7 text-ink-muted" />
                 ) : (
-                  <AlertTriangle className="mx-auto h-8 w-8 text-amber-400" />
+                  <AlertTriangle className="mx-auto h-7 w-7 text-accent" />
                 )}
                 <div>
-                  <h2 className="text-base font-semibold text-zinc-100">
+                  <h2 className="text-sm font-semibold text-ink">
                     {loadError.kind === "missing"
                       ? "PDF file unavailable"
                       : "Could not open PDF"}
                   </h2>
-                  <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                  <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
                     {loadError.message}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => void handleLocatePdf()}
-                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-emerald-400"
+                  className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink hover:bg-accent-hover"
                 >
-                  <FolderOpen className="h-4 w-4" aria-hidden="true" />
+                  <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
                   Locate PDF file
                 </button>
               </div>
             ) : (
               <canvas
                 ref={canvasRef}
-                className="rounded-lg shadow-2xl transition-[filter] duration-200"
+                className="rounded shadow-2xl transition-[filter] duration-200"
                 style={{
                   filter: darkReading
-                    ? "invert(0.9) hue-rotate(180deg) brightness(0.95) contrast(0.92)"
+                    ? "invert(0.89) hue-rotate(180deg) sepia(0.08) brightness(0.94) contrast(0.92)"
                     : "none",
                 }}
               />

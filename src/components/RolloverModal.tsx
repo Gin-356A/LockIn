@@ -61,34 +61,34 @@ export function RolloverModal({
   return (
     <ModalDialog
       open={open}
-      title="Unfinished tasks from earlier"
-      description="Nothing was added silently. Pick any task you'd like to focus on today, or leave them in your task list."
+      title="Unfinished from earlier"
+      description="Nothing was added automatically. Pick any task you'd like in Today's Focus, or keep them in your backlog."
       preventDismiss
     >
-      <div className="space-y-2.5">
+      <div className="space-y-2">
         {candidates.map((task) => {
           const isChecked = selected.includes(task.id);
           return (
             <label
               key={task.id}
-              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition ${
+              className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition ${
                 isChecked
-                  ? "border-emerald-500/60 bg-emerald-500/10"
-                  : "border-zinc-800 bg-zinc-950/70 hover:border-zinc-700"
+                  ? "border-accent bg-accent/10"
+                  : "border-line bg-desk hover:border-line-strong"
               }`}
             >
               <input
                 type="checkbox"
                 checked={isChecked}
                 onChange={() => toggle(task.id)}
-                className="mt-1 h-4 w-4"
+                className="mt-0.5 h-4 w-4"
               />
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium text-zinc-100">
+                <span className="block text-sm font-medium text-ink">
                   {task.title}
                 </span>
-                <span className="mt-0.5 block text-xs text-zinc-400">
-                  First step: {task.firstStep}
+                <span className="mt-0.5 block text-xs text-ink-faint">
+                  First step → {task.firstStep}
                 </span>
               </span>
             </label>
@@ -97,32 +97,32 @@ export function RolloverModal({
       </div>
 
       {error ? (
-        <p role="alert" className="mt-3 text-xs text-amber-300">
+        <p role="alert" className="mt-3 text-xs text-accent">
           {error}
         </p>
       ) : null}
 
-      <div className="mt-5 flex items-center justify-end gap-2.5">
+      <div className="mt-5 flex items-center justify-end gap-2">
         <button
           type="button"
           disabled={saving}
           onClick={() => onResolve([], candidates.map((c) => c.id))}
-          className="rounded-xl px-4 py-2 text-sm font-medium text-zinc-300 transition hover:bg-zinc-800"
+          className="rounded-lg px-3.5 py-2 text-xs font-medium text-ink-muted transition hover:bg-surface-2 hover:text-ink"
         >
-          Keep in list
+          Keep in backlog
         </button>
         <button
           type="button"
           autoFocus
           disabled={saving}
           onClick={handleConfirm}
-          className="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-50"
+          className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-hover disabled:opacity-50"
         >
           {saving
-            ? "Updating..."
+            ? "Updating…"
             : selected.length > 0
               ? `Add ${selected.length} to Today`
-              : "Start fresh today"}
+              : "Start fresh"}
         </button>
       </div>
     </ModalDialog>

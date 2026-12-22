@@ -33,51 +33,51 @@ export function TimerBar({
   };
 
   return (
-    <div className="rounded-2xl border border-zinc-800 bg-zinc-900/90 px-4 py-2.5">
+    <div className="rounded-xl border border-line bg-surface px-4 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span
-              className={`inline-block h-2 w-2 rounded-full ${
+              className={`inline-block h-1.5 w-1.5 rounded-full ${
                 isRunning
-                  ? "bg-emerald-400"
+                  ? "bg-accent"
                   : isPaused
-                    ? "bg-amber-400"
-                    : "bg-zinc-600"
+                    ? "bg-ink-muted"
+                    : "bg-line-strong"
               }`}
             />
-            <p className="truncate text-sm font-semibold text-zinc-100">
+            <p className="truncate text-sm font-medium text-ink">
               {task.title}
             </p>
           </div>
-          <p className="truncate text-xs text-zinc-400">
-            First step: {task.firstStep}
+          <p className="truncate text-[11px] text-ink-faint">
+            First step → {task.firstStep}
           </p>
         </div>
 
         <div className="flex items-center gap-2.5">
-          <span className="rounded-full bg-zinc-800 px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">
-            {phaseLabel(timer.phase)} &middot; R{timer.roundNumber}/
+          <span className="font-mono text-[11px] text-ink-faint">
+            {phaseLabel(timer.phase)} · R{timer.roundNumber}/
             {timer.roundsBeforeLongBreak}
           </span>
 
-          <span className="font-mono text-xl font-semibold text-zinc-50 tabular-nums">
+          <span className="font-mono text-lg font-medium text-ink tabular-nums">
             {formatCountdown(timer.remainingSeconds)}
           </span>
 
           <button
             type="button"
             onClick={handlePrimary}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink transition hover:bg-accent-hover active:translate-y-px"
           >
             {isRunning ? (
               <>
-                <Pause className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                <Pause className="h-3 w-3 fill-current" aria-hidden="true" />
                 Pause
               </>
             ) : (
               <>
-                <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                <Play className="h-3 w-3 fill-current" aria-hidden="true" />
                 {isPaused ? "Resume" : "Start"}
               </>
             )}
@@ -89,9 +89,9 @@ export function TimerBar({
               onClick={onRequestStopEarly}
               title="Stop session early"
               aria-label="Stop session early"
-              className="rounded-lg border border-zinc-700 p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
+              className="rounded-md border border-line-strong p-1.5 text-ink-muted transition hover:bg-surface-2 hover:text-ink"
             >
-              <Square className="h-3.5 w-3.5" aria-hidden="true" />
+              <Square className="h-3 w-3" aria-hidden="true" />
             </button>
           ) : null}
 
@@ -100,16 +100,16 @@ export function TimerBar({
             onClick={onOpenSettings}
             title="Timer & sound settings"
             aria-label="Timer & sound settings"
-            className="rounded-lg border border-zinc-800 p-1.5 text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-100"
+            className="rounded-md border border-line p-1.5 text-ink-muted transition hover:border-line-strong hover:text-ink"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      <div className="mt-2 h-1 overflow-hidden rounded-full bg-zinc-800">
+      <div className="mt-2 h-0.5 overflow-hidden rounded-full bg-line">
         <div
-          className="h-full rounded-full bg-emerald-500 transition-[width] duration-300"
+          className="h-full bg-accent transition-[width] duration-300"
           style={{ width: `${pct}%` }}
         />
       </div>

@@ -155,13 +155,13 @@ export function TaskFormModal({
       open={open}
       onClose={onClose}
       title={editingTask ? "Edit task" : "New task"}
-      description="Give it a clear name and a tiny first step so starting feels effortless."
+      description="Write what you're doing and a tiny 2-minute first step."
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div>
           <label
             htmlFor={titleInputId}
-            className="block text-sm font-medium text-zinc-200"
+            className="block text-xs font-medium text-ink-muted"
           >
             Task title
           </label>
@@ -176,7 +176,7 @@ export function TaskFormModal({
             aria-invalid={titleInvalid ? "true" : "false"}
             aria-describedby={titleInvalid ? titleErrorId : undefined}
             placeholder="e.g., Study Operating Systems Chapter 4"
-            className="mt-1.5 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+            className="mt-1.5 w-full rounded-lg border border-line-strong bg-desk px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
           />
           {titleInvalid ? (
             <p id={titleErrorId} className="mt-1.5 text-xs text-red-400">
@@ -188,12 +188,12 @@ export function TaskFormModal({
         <div>
           <label
             htmlFor={stepInputId}
-            className="block text-sm font-medium text-zinc-200"
+            className="block text-xs font-medium text-ink-muted"
           >
             Small first step
           </label>
-          <p id={stepHintId} className="mt-0.5 text-xs text-zinc-400">
-            Something tiny you can do in 1–2 minutes to break the ice.
+          <p id={stepHintId} className="mt-0.5 text-[11px] text-ink-faint">
+            Make it small enough that starting takes zero willpower.
           </p>
           <input
             id={stepInputId}
@@ -207,18 +207,17 @@ export function TaskFormModal({
               stepInvalid ? `${stepHintId} ${stepErrorId}` : stepHintId
             }
             placeholder="e.g., Open the PDF and read the first 2 paragraphs"
-            className="mt-1.5 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+            className="mt-1.5 w-full rounded-lg border border-line-strong bg-desk px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
           />
           {stepInvalid ? (
             <p id={stepErrorId} className="mt-1.5 text-xs text-red-400">
-              Please enter a small first step so starting is easy.
+              Please enter a small first step.
             </p>
           ) : null}
         </div>
 
-        {/* Optional Study Material (PDF or YouTube) */}
-        <div className="space-y-2.5">
-          <span className="block text-xs font-medium text-zinc-300">
+        <div className="space-y-2">
+          <span className="block text-xs font-medium text-ink-muted">
             Study material (optional)
           </span>
           <div className="grid grid-cols-3 gap-2">
@@ -233,10 +232,10 @@ export function TaskFormModal({
                 key={opt.id}
                 type="button"
                 onClick={() => setResourceType(opt.id)}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition ${
                   resourceType === opt.id
-                    ? "border-emerald-500 bg-emerald-500/15 text-emerald-200"
-                    : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+                    ? "border-accent bg-accent/10 text-ink"
+                    : "border-line bg-desk text-ink-muted hover:border-line-strong hover:text-ink"
                 }`}
               >
                 {opt.id === "pdf" ? (
@@ -252,13 +251,13 @@ export function TaskFormModal({
           {resourceType === "pdf" ? (
             <div className="space-y-1.5">
               <div className="flex items-center gap-2">
-                <div className="min-w-0 flex-1 truncate rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-300">
+                <div className="min-w-0 flex-1 truncate rounded-lg border border-line bg-desk px-3 py-2 text-xs text-ink-muted">
                   {pdfPath ? extractFileName(pdfPath) : "No PDF chosen yet"}
                 </div>
                 <button
                   type="button"
                   onClick={() => void handleBrowsePdf()}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-100 transition hover:bg-zinc-700"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-xs font-medium text-ink transition hover:border-ink-faint"
                 >
                   <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
                   Choose PDF
@@ -288,7 +287,7 @@ export function TaskFormModal({
                   ytInvalid || ytEmptyOnSubmit ? ytErrorId : undefined
                 }
                 placeholder="https://www.youtube.com/watch?v=... or playlist link"
-                className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-lg border border-line-strong bg-desk px-3 py-2 text-xs text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
               />
               {ytInvalid || ytEmptyOnSubmit ? (
                 <p id={ytErrorId} className="mt-1 text-xs text-red-400">
@@ -300,22 +299,22 @@ export function TaskFormModal({
         </div>
 
         {!editingTask ? (
-          <label className="flex items-start gap-3 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
+          <label className="flex items-start gap-3 rounded-lg border border-line bg-desk px-3.5 py-3">
             <input
               type="checkbox"
               checked={focusToday && !focusSlotsFull}
               disabled={focusSlotsFull}
               onChange={(e) => setFocusToday(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-zinc-600"
+              className="mt-0.5 h-4 w-4"
             />
-            <span className="text-sm">
-              <span className="font-medium text-zinc-200">
+            <span className="text-xs">
+              <span className="font-medium text-ink">
                 Add to Today&apos;s Focus ({todayFocusCount}/{maxFocusPerDay})
               </span>
-              <span className="block text-xs text-zinc-400">
+              <span className="mt-0.5 block text-[11px] text-ink-faint">
                 {focusSlotsFull
-                  ? "Today already has 3 focus tasks. This will be saved in your task list."
-                  : "Pick at most 3 focus tasks a day to keep things calm."}
+                  ? "Today's 3 focus slots are full. This task will be saved to your backlog."
+                  : "Keep today limited to 3 focus tasks."}
               </span>
             </span>
           </label>
@@ -324,27 +323,27 @@ export function TaskFormModal({
         {serverError ? (
           <p
             role="alert"
-            className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300"
+            className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300"
           >
             {serverError}
           </p>
         ) : null}
 
-        <div className="flex items-center justify-end gap-2.5 pt-2">
+        <div className="flex items-center justify-end gap-2 pt-2">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl px-4 py-2 text-sm font-medium text-zinc-300 transition hover:bg-zinc-800"
+            className="rounded-lg px-3.5 py-2 text-xs font-medium text-ink-muted transition hover:bg-surface-2 hover:text-ink"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={submitting}
-            className="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-50"
+            className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-hover disabled:opacity-50"
           >
             {submitting
-              ? "Saving..."
+              ? "Saving…"
               : editingTask
                 ? "Save changes"
                 : "Create task"}

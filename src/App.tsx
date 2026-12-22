@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BookOpen, CheckSquare, Timer } from "lucide-react";
+import { BookOpen, CheckSquare, SlidersHorizontal, Timer } from "lucide-react";
 import { QuitReasonModal } from "./components/QuitReasonModal";
 import { RolloverModal } from "./components/RolloverModal";
 import { SleepRecoveryModal } from "./components/SleepRecoveryModal";
@@ -146,7 +146,6 @@ export function App() {
     void refreshData();
   }, [refreshData]);
 
-  // Load notes for the active study task whenever it changes
   const refreshNotes = useCallback(
     async (taskId: string | null) => {
       if (!inTauri || !taskId) {
@@ -168,7 +167,6 @@ export function App() {
     }
   }, [screen, activeStudyTaskId, refreshNotes]);
 
-  // Subscribe to Rust timer ticks & completion events
   useEffect(() => {
     if (!inTauri) return;
     let unlistenState: (() => void) | undefined;
@@ -204,7 +202,6 @@ export function App() {
     };
   }, [inTauri]);
 
-  // Update window title with live countdown while active
   useEffect(() => {
     if (timer.status === "running" || timer.status === "paused") {
       document.title = `${formatCountdown(timer.remainingSeconds)} · ${phaseLabel(timer.phase)} — LockIn`;
@@ -246,7 +243,6 @@ export function App() {
     }
   }, []);
 
-  // In-app keyboard shortcuts (always work on both Ubuntu Wayland and Windows)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -489,186 +485,223 @@ export function App() {
     await refreshNotes(activeStudyTaskId);
   };
 
+  const navItems: { id: Screen; label: string; keyHint: string; icon: typeof CheckSquare }[] = [
+    { id: "today", label: "Today", keyHint: "1", icon: CheckSquare },
+    { id: "focus", label: "Focus", keyHint: "2", icon: Timer },
+    { id: "study", label: "Study", keyHint: "3", icon: BookOpen },
+  ];
+
   return (
-    <div className="flex min-h-screen flex-col bg-zinc-950 text-zinc-100">
-      {/* Top minimal navigation */}
-      <nav
-        aria-label="Primary"
-        className="sticky top-0 z-10 border-b border-zinc-900 bg-zinc-950/90 backdrop-blur"
+    <div className="flex h-screen overflow-hidden bg-desk text-ink">
+      {/* Native-style left desktop rail */}
+      <aside
+        aria-label="Primary navigation"
+        className="flex w-52 shrink-0 flex-col justify-between border-r border-line bg-rail px-3 py-5"
       >
-        <div
-          className={`mx-auto flex items-center justify-between px-6 py-3 ${
-            screen === "study" ? "max-w-7xl" : "max-w-4xl"
-          }`}
-        >
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/15">
-              <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
-            </span>
-            <span className="text-sm font-semibold tracking-tight text-zinc-100">
+        <div>
+          {/* Bespoke minimal LockIn mark */}
+          <div className="mb-7 flex items-center gap-2.5 px-2.5">
+            <svg
+              viewBox="0 0 24 24"
+              className="h-5 w-5 text-accent"
+              fill="none"
+              aria-hidden="true"
+            >
+              <rect
+                x="3"
+                y="3"
+                width="18"
+                height="18"
+                rx="4"
+                stroke="currentColor"
+                strokeWidth="1.6"
+              />
+              <circle cx="12" cy="12" r="3" fill="currentColor" />
+            </svg>
+            <span className="text-sm font-semibold tracking-[-0.015em] text-ink">
               LockIn
             </span>
           </div>
 
-          <div className="flex items-center gap-1 rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-1">
-            <button
-              type="button"
-              onClick={() => setScreen("today")}
-              aria-current={screen === "today" ? "page" : undefined}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
-                screen === "today"
-                  ? "bg-zinc-800 text-zinc-50"
-                  : "text-zinc-400 hover:text-zinc-200"
-              }`}
-            >
-              <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />
-              Today
-            </button>
+          <nav className="space-y-1">
+            {navItems.map(({ id, label, keyHint, icon: Icon }) => {
+              const active = screen === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setScreen(id)}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition ${
+                    active
+                      ? "bg-surface text-ink"
+                      : "text-ink-muted hover:bg-surface/50 hover:text-ink"
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon
+                      className={`h-4 w-4 ${active ? "text-accent" : "text-ink-faint"}`}
+                      aria-hidden="true"
+                    />
+                    {label}
+                  </span>
+                  <kbd className="font-mono text-[10px] text-ink-faint">
+                    {keyHint}
+                  </kbd>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Bottom rail: live running timer status + quick timer/sound settings */}
+        <div className="space-y-2.5 border-t border-line pt-4">
+          {timer.status === "running" || timer.status === "paused" ? (
             <button
               type="button"
               onClick={() => setScreen("focus")}
-              aria-current={screen === "focus" ? "page" : undefined}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
-                screen === "focus"
-                  ? "bg-zinc-800 text-zinc-50"
-                  : "text-zinc-400 hover:text-zinc-200"
-              }`}
+              className="w-full rounded-lg border border-line-strong bg-surface px-3 py-2.5 text-left transition hover:border-accent/60"
             >
-              <Timer className="h-3.5 w-3.5" aria-hidden="true" />
-              Focus
-              {timer.status === "running" || timer.status === "paused" ? (
-                <span className="ml-1 rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[11px] text-emerald-300 tabular-nums">
-                  {formatCountdown(timer.remainingSeconds)}
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-accent">
+                  {timer.status === "running" ? "● running" : "❚❚ paused"}
                 </span>
-              ) : null}
+                <span className="font-mono text-[10px] text-ink-faint">
+                  {phaseLabel(timer.phase)}
+                </span>
+              </div>
+              <p className="mt-1 font-mono text-lg font-medium text-ink tabular-nums">
+                {formatCountdown(timer.remainingSeconds)}
+              </p>
             </button>
-            <button
-              type="button"
-              onClick={() => setScreen("study")}
-              aria-current={screen === "study" ? "page" : undefined}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
-                screen === "study"
-                  ? "bg-zinc-800 text-zinc-50"
-                  : "text-zinc-400 hover:text-zinc-200"
-              }`}
-            >
-              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-              Study
-            </button>
-          </div>
-        </div>
-      </nav>
-
-      {!inTauri ? (
-        <div className="border-b border-amber-500/20 bg-amber-500/10 px-6 py-2 text-center text-xs text-amber-200">
-          Browser preview detected. Run{" "}
-          <code className="rounded bg-zinc-900 px-1.5 py-0.5">
-            npm run tauri dev
-          </code>{" "}
-          to use SQLite storage, PDF reader, and the native sleep-aware timer.
-        </div>
-      ) : null}
-
-      <main
-        className={`mx-auto w-full flex-1 px-6 ${
-          screen === "study" ? "max-w-7xl py-4" : "max-w-4xl py-8"
-        }`}
-      >
-        {screen === "today" ? (
-          <TodayScreen
-            todayDate={todayDate}
-            tasks={tasks}
-            activeTaskId={timer.taskId}
-            errorMessage={errorMessage}
-            onDismissError={() => setErrorMessage(null)}
-            onNewTask={() => {
-              setEditingTask(null);
-              setTaskModalOpen(true);
-            }}
-            onEditTask={(task) => {
-              setEditingTask(task);
-              setTaskModalOpen(true);
-            }}
-            onToggleComplete={(id) => void handleToggleComplete(id)}
-            onToggleFocus={(task) => void handleToggleFocus(task)}
-            onDeleteTask={(id) => void handleDeleteTask(id)}
-            onStartFocusWithTask={handleStartFocusWithTask}
-            onOpenStudyTask={handleOpenStudyTask}
-          />
-        ) : screen === "focus" ? (
-          <FocusScreen
-            tasks={tasks}
-            selectedTaskId={selectedTaskId}
-            onSelectTask={setSelectedTaskId}
-            timer={timer}
-            settings={settings}
-            recentSessions={recentSessions}
-            completionBanner={completionBanner}
-            onDismissBanner={() => setCompletionBanner(null)}
-            onStart={() => void handleStartSession()}
-            onPause={() => void handlePause()}
-            onResume={() => void handleResume()}
-            onRequestStopEarly={() => setQuitModalOpen(true)}
-            onChangePhase={(phase) => void handleChangePhase(phase)}
-            onOpenTimerSettings={() => setSettingsModalOpen(true)}
-            onGoToToday={() => setScreen("today")}
-            onOpenStudyTask={handleOpenStudyTask}
-          />
-        ) : activeStudyTask?.resourceType === "pdf" ? (
-          <PdfStudyScreen
-            task={activeStudyTask}
-            timer={timer}
-            notes={studyNotes}
-            onBack={() => setScreen("today")}
-            onTaskUpdated={handleTaskUpdatedInline}
-            onStartTimer={() => void handleStartSession()}
-            onPauseTimer={() => void handlePause()}
-            onResumeTimer={() => void handleResume()}
-            onRequestStopEarly={() => setQuitModalOpen(true)}
-            onOpenSettings={() => setSettingsModalOpen(true)}
-            onAddNote={handleAddPdfNote}
-            onUpdateNote={handleUpdateNote}
-            onDeleteNote={handleDeleteNote}
-          />
-        ) : activeStudyTask?.resourceType === "youtube" ? (
-          <YouTubeStudyScreen
-            task={activeStudyTask}
-            timer={timer}
-            notes={studyNotes}
-            onBack={() => setScreen("today")}
-            onTaskUpdated={handleTaskUpdatedInline}
-            onStartTimer={() => void handleStartSession()}
-            onPauseTimer={() => void handlePause()}
-            onResumeTimer={() => void handleResume()}
-            onRequestStopEarly={() => setQuitModalOpen(true)}
-            onOpenSettings={() => setSettingsModalOpen(true)}
-            onAddNote={handleAddYoutubeNote}
-            onUpdateNote={handleUpdateNote}
-            onDeleteNote={handleDeleteNote}
-          />
-        ) : (
-          <StudyHubScreen
-            task={activeStudyTask}
-            tasks={tasks}
-            onSelectTask={setSelectedTaskId}
-            onTaskUpdated={handleTaskUpdatedInline}
-            onGoToToday={() => setScreen("today")}
-          />
-        )}
-      </main>
-
-      {screen !== "study" ? (
-        <footer className="border-t border-zinc-900 px-6 py-3 text-center text-xs text-zinc-500">
-          Keyboard: <kbd className="text-zinc-400">1</kbd> Today &middot;{" "}
-          <kbd className="text-zinc-400">2</kbd> Focus &middot;{" "}
-          <kbd className="text-zinc-400">3</kbd> Study &middot;{" "}
-          <kbd className="text-zinc-400">N</kbd> New task &middot;{" "}
-          <kbd className="text-zinc-400">Space</kbd> Start/Pause
-          {platformInfo?.isWayland ? (
-            <span className="ml-2 text-zinc-600">· Wayland session</span>
           ) : null}
-        </footer>
-      ) : null}
+
+          <button
+            type="button"
+            onClick={() => setSettingsModalOpen(true)}
+            className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs text-ink-muted transition hover:bg-surface hover:text-ink"
+          >
+            <span className="flex items-center gap-2">
+              <SlidersHorizontal className="h-3.5 w-3.5 text-ink-faint" />
+              Timer &amp; sound
+            </span>
+            <span className="font-mono text-[10px] text-ink-faint">
+              {settings.workMinutes}m
+            </span>
+          </button>
+
+          {platformInfo?.isWayland ? (
+            <p className="px-2.5 font-mono text-[10px] text-ink-faint">
+              Wayland · offline
+            </p>
+          ) : (
+            <p className="px-2.5 font-mono text-[10px] text-ink-faint">
+              Local · offline
+            </p>
+          )}
+        </div>
+      </aside>
+
+      {/* Main scrollable workspace */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {!inTauri ? (
+          <div className="border-b border-line bg-surface px-5 py-2 text-center text-xs text-ink-muted">
+            Browser preview — launch with{" "}
+            <code className="rounded bg-desk px-1.5 py-0.5 font-mono text-accent">
+              npm run tauri dev
+            </code>{" "}
+            for SQLite, PDF reader, and native timer.
+          </div>
+        ) : null}
+
+        <main
+          className={`min-h-0 flex-1 overflow-y-auto ${
+            screen === "study" ? "p-4" : "px-8 py-9"
+          }`}
+        >
+          {screen === "today" ? (
+            <TodayScreen
+              todayDate={todayDate}
+              tasks={tasks}
+              activeTaskId={timer.taskId}
+              errorMessage={errorMessage}
+              onDismissError={() => setErrorMessage(null)}
+              onNewTask={() => {
+                setEditingTask(null);
+                setTaskModalOpen(true);
+              }}
+              onEditTask={(task) => {
+                setEditingTask(task);
+                setTaskModalOpen(true);
+              }}
+              onToggleComplete={(id) => void handleToggleComplete(id)}
+              onToggleFocus={(task) => void handleToggleFocus(task)}
+              onDeleteTask={(id) => void handleDeleteTask(id)}
+              onStartFocusWithTask={handleStartFocusWithTask}
+              onOpenStudyTask={handleOpenStudyTask}
+            />
+          ) : screen === "focus" ? (
+            <FocusScreen
+              tasks={tasks}
+              selectedTaskId={selectedTaskId}
+              onSelectTask={setSelectedTaskId}
+              timer={timer}
+              settings={settings}
+              recentSessions={recentSessions}
+              completionBanner={completionBanner}
+              onDismissBanner={() => setCompletionBanner(null)}
+              onStart={() => void handleStartSession()}
+              onPause={() => void handlePause()}
+              onResume={() => void handleResume()}
+              onRequestStopEarly={() => setQuitModalOpen(true)}
+              onChangePhase={(phase) => void handleChangePhase(phase)}
+              onOpenTimerSettings={() => setSettingsModalOpen(true)}
+              onGoToToday={() => setScreen("today")}
+              onOpenStudyTask={handleOpenStudyTask}
+            />
+          ) : activeStudyTask?.resourceType === "pdf" ? (
+            <PdfStudyScreen
+              task={activeStudyTask}
+              timer={timer}
+              notes={studyNotes}
+              onBack={() => setScreen("today")}
+              onTaskUpdated={handleTaskUpdatedInline}
+              onStartTimer={() => void handleStartSession()}
+              onPauseTimer={() => void handlePause()}
+              onResumeTimer={() => void handleResume()}
+              onRequestStopEarly={() => setQuitModalOpen(true)}
+              onOpenSettings={() => setSettingsModalOpen(true)}
+              onAddNote={handleAddPdfNote}
+              onUpdateNote={handleUpdateNote}
+              onDeleteNote={handleDeleteNote}
+            />
+          ) : activeStudyTask?.resourceType === "youtube" ? (
+            <YouTubeStudyScreen
+              task={activeStudyTask}
+              timer={timer}
+              notes={studyNotes}
+              onBack={() => setScreen("today")}
+              onTaskUpdated={handleTaskUpdatedInline}
+              onStartTimer={() => void handleStartSession()}
+              onPauseTimer={() => void handlePause()}
+              onResumeTimer={() => void handleResume()}
+              onRequestStopEarly={() => setQuitModalOpen(true)}
+              onOpenSettings={() => setSettingsModalOpen(true)}
+              onAddNote={handleAddYoutubeNote}
+              onUpdateNote={handleUpdateNote}
+              onDeleteNote={handleDeleteNote}
+            />
+          ) : (
+            <StudyHubScreen
+              task={activeStudyTask}
+              tasks={tasks}
+              onSelectTask={setSelectedTaskId}
+              onTaskUpdated={handleTaskUpdatedInline}
+              onGoToToday={() => setScreen("today")}
+            />
+          )}
+        </main>
+      </div>
 
       <TaskFormModal
         open={taskModalOpen}
