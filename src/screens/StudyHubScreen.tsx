@@ -27,12 +27,9 @@ export function StudyHubScreen({
 
   if (!task) {
     return (
-      <div className="mx-auto mt-12 max-w-md rounded-xl border border-line bg-surface p-8 text-center">
-        <BookOpen className="mx-auto h-7 w-7 text-accent" />
-        <h1
-          className="mt-3 text-xl font-normal text-ink"
-          style={{ fontFamily: "var(--font-serif-display)" }}
-        >
+      <div className="mx-auto mt-12 max-w-md rounded-lg border border-line bg-surface p-7 text-center">
+        <BookOpen className="mx-auto h-6 w-6 text-ink-muted" />
+        <h1 className="mt-3 text-base font-semibold tracking-[-0.015em] text-ink">
           Pick a task to study
         </h1>
         <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
@@ -42,7 +39,7 @@ export function StudyHubScreen({
         <button
           type="button"
           onClick={onGoToToday}
-          className="mt-5 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink hover:bg-accent-hover"
+          className="mt-5 rounded-md bg-accent px-3.5 py-1.5 text-xs font-medium text-accent-ink hover:bg-accent-hover"
         >
           Go to Today
         </button>
@@ -92,20 +89,14 @@ export function StudyHubScreen({
   };
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-5 space-y-8">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
+    <div className="mx-auto max-w-2xl px-4 py-4 space-y-7">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-5">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-faint">
-            Study desk
-          </p>
-          <h1
-            className="mt-1 text-2xl font-normal text-ink"
-            style={{ fontFamily: "var(--font-serif-display)" }}
-          >
+          <h1 className="text-xl font-semibold tracking-[-0.025em] text-ink">
             {task.title}
           </h1>
           <p className="mt-1 text-xs text-ink-muted">
-            <span className="text-accent">First step →</span> {task.firstStep}
+            <span className="text-ink-faint">First step →</span> {task.firstStep}
           </p>
         </div>
 
@@ -126,9 +117,9 @@ export function StudyHubScreen({
       </header>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <section className="flex flex-col justify-between rounded-xl border border-line bg-surface p-6">
+        <section className="flex flex-col justify-between rounded-lg border border-line bg-surface p-5">
           <div>
-            <FileText className="h-5 w-5 text-accent" />
+            <FileText className="h-4.5 w-4.5 text-ink-muted" />
             <h2 className="mt-3 text-sm font-semibold text-ink">
               Open a local PDF
             </h2>
@@ -141,16 +132,16 @@ export function StudyHubScreen({
             type="button"
             disabled={saving}
             onClick={() => void handleAttachPdf()}
-            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-hover disabled:opacity-50"
+            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-accent px-3.5 py-2 text-xs font-medium text-accent-ink transition hover:bg-accent-hover disabled:opacity-50"
           >
             <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
             Choose PDF file
           </button>
         </section>
 
-        <section className="flex flex-col justify-between rounded-xl border border-line bg-surface p-6">
+        <section className="flex flex-col justify-between rounded-lg border border-line bg-surface p-5">
           <div>
-            <Youtube className="h-5 w-5 text-accent" />
+            <Youtube className="h-4.5 w-4.5 text-ink-muted" />
             <h2 className="mt-3 text-sm font-semibold text-ink">
               Watch a YouTube lecture
             </h2>
@@ -184,7 +175,7 @@ export function StudyHubScreen({
       {error ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-300"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-danger"
         >
           {error}
         </p>

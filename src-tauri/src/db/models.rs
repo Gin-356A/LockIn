@@ -8,6 +8,7 @@ pub struct Task {
     pub first_step: String,
     pub status: String, // "todo" | "done" | "archived"
     pub focus_date: Option<String>,
+    pub deadline: Option<String>,
     pub rollover_offered_on: Option<String>,
     pub resource_type: String, // "none" | "pdf" | "youtube"
     pub pdf_path: Option<String>,
@@ -29,6 +30,7 @@ pub struct CreateTaskInput {
     pub title: String,
     pub first_step: String,
     pub focus_today: Option<bool>,
+    pub deadline: Option<String>,
     pub resource_type: Option<String>,
     pub pdf_path: Option<String>,
     pub youtube_url: Option<String>,
@@ -40,6 +42,7 @@ pub struct UpdateTaskInput {
     pub id: String,
     pub title: String,
     pub first_step: String,
+    pub deadline: Option<String>,
     pub resource_type: Option<String>,
     pub pdf_path: Option<String>,
     pub youtube_url: Option<String>,
@@ -163,6 +166,22 @@ pub struct DayFocusSummary {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct StudyRoundLogItem {
+    pub id: String,
+    pub task_id: String,
+    pub task_title: String,
+    pub mode: String, // "pomodoro" | "five_min"
+    pub round_number: i64,
+    pub planned_seconds: i64,
+    pub actual_seconds: i64,
+    pub started_at: i64,
+    pub ended_at: Option<i64>,
+    pub status: String, // "completed" | "quit_early"
+    pub quit_reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct DailyReviewStats {
     pub today_date: String,
     pub total_lifetime_focus_seconds: i64,
@@ -172,6 +191,7 @@ pub struct DailyReviewStats {
     pub today_early_quits: i64,
     pub today_quit_reasons: Vec<QuitReasonCount>,
     pub last_7_days: Vec<DayFocusSummary>,
+    pub recent_rounds: Vec<StudyRoundLogItem>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -224,6 +244,7 @@ pub struct StudyTopic {
     pub id: String,
     pub plan_id: String,
     pub title: String,
+    pub deadline: Option<String>,
     pub position: i64,
     pub completed: bool,
     pub completed_at: Option<i64>,

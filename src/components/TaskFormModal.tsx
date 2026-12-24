@@ -31,6 +31,7 @@ export function TaskFormModal({
 }: TaskFormModalProps) {
   const [title, setTitle] = useState("");
   const [firstStep, setFirstStep] = useState("");
+  const [deadline, setDeadline] = useState("");
   const [focusToday, setFocusToday] = useState(true);
   const [resourceType, setResourceType] = useState<ResourceType>("none");
   const [pdfPath, setPdfPath] = useState<string>("");
@@ -48,6 +49,7 @@ export function TaskFormModal({
   const stepInputId = useId();
   const stepHintId = useId();
   const stepErrorId = useId();
+  const deadlineInputId = useId();
   const ytInputId = useId();
   const ytErrorId = useId();
 
@@ -58,6 +60,7 @@ export function TaskFormModal({
     if (editingTask) {
       setTitle(editingTask.title);
       setFirstStep(editingTask.firstStep);
+      setDeadline(editingTask.deadline ?? "");
       setFocusToday(false);
       setResourceType(editingTask.resourceType);
       setPdfPath(editingTask.pdfPath ?? "");
@@ -65,6 +68,7 @@ export function TaskFormModal({
     } else {
       setTitle("");
       setFirstStep("");
+      setDeadline("");
       setFocusToday(!focusSlotsFull);
       setResourceType("none");
       setPdfPath("");
@@ -123,11 +127,14 @@ export function TaskFormModal({
       const cleanYt =
         cleanResource === "youtube" && parsedYt ? parsedYt.normalizedUrl : null;
 
+      const cleanDeadline = deadline.trim() || null;
+
       if (editingTask) {
         await onUpdate({
           id: editingTask.id,
           title: title.trim(),
           firstStep: firstStep.trim(),
+          deadline: cleanDeadline,
           resourceType: cleanResource,
           pdfPath: cleanPdf,
           youtubeUrl: cleanYt,
@@ -137,6 +144,7 @@ export function TaskFormModal({
           title: title.trim(),
           firstStep: firstStep.trim(),
           focusToday: focusToday && !focusSlotsFull,
+          deadline: cleanDeadline,
           resourceType: cleanResource,
           pdfPath: cleanPdf,
           youtubeUrl: cleanYt,
@@ -179,7 +187,7 @@ export function TaskFormModal({
             className="mt-1.5 w-full rounded-lg border border-line-strong bg-desk px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
           />
           {titleInvalid ? (
-            <p id={titleErrorId} className="mt-1.5 text-xs text-red-400">
+            <p id={titleErrorId} className="mt-1.5 text-xs text-danger">
               Please enter a task title.
             </p>
           ) : null}
@@ -210,10 +218,38 @@ export function TaskFormModal({
             className="mt-1.5 w-full rounded-lg border border-line-strong bg-desk px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
           />
           {stepInvalid ? (
-            <p id={stepErrorId} className="mt-1.5 text-xs text-red-400">
+            <p id={stepErrorId} className="mt-1.5 text-xs text-danger">
               Please enter a small first step.
             </p>
           ) : null}
+        </div>
+
+        <div>
+          <label
+            htmlFor={deadlineInputId}
+            className="block text-xs font-medium text-ink-muted"
+          >
+            Deadline (optional)
+          </label>
+          <div className="mt-1.5 flex items-center gap-2">
+            <input
+              id={deadlineInputId}
+              name="deadline"
+              type="date"
+              value={deadline}
+              onChange={(e) => setDeadline(e.target.value)}
+              className="flex-1 rounded-lg border border-line-strong bg-desk px-3 py-2 font-mono text-xs text-ink focus:border-accent focus:outline-none"
+            />
+            {deadline ? (
+              <button
+                type="button"
+                onClick={() => setDeadline("")}
+                className="rounded-lg border border-line bg-surface px-2.5 py-2 text-xs text-ink-muted transition hover:border-line-strong hover:text-ink"
+              >
+                Clear
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <div className="space-y-2">
@@ -264,7 +300,7 @@ export function TaskFormModal({
                 </button>
               </div>
               {pdfEmptyOnSubmit ? (
-                <p className="text-xs text-red-400">
+                <p className="text-xs text-danger">
                   Choose a local PDF file, or switch material back to None.
                 </p>
               ) : null}
@@ -290,7 +326,7 @@ export function TaskFormModal({
                 className="w-full rounded-lg border border-line-strong bg-desk px-3 py-2 text-xs text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
               />
               {ytInvalid || ytEmptyOnSubmit ? (
-                <p id={ytErrorId} className="mt-1 text-xs text-red-400">
+                <p id={ytErrorId} className="mt-1 text-xs text-danger">
                   Enter a valid YouTube video or playlist URL.
                 </p>
               ) : null}
@@ -323,7 +359,7 @@ export function TaskFormModal({
         {serverError ? (
           <p
             role="alert"
-            className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300"
+            className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-danger"
           >
             {serverError}
           </p>

@@ -397,6 +397,7 @@ pub fn run() {
             commands::delete_study_plan,
             commands::add_study_topics,
             commands::toggle_study_topic,
+            commands::set_study_topic_deadline,
             commands::delete_study_topic,
             commands::send_topic_to_today,
         ])

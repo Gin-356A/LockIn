@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildMonthGrid, daysBetweenIso, describePlanPace } from "./plans";
+import {
+  buildMonthGrid,
+  daysBetweenIso,
+  describeDeadline,
+  describePlanPace,
+} from "./plans";
 
 describe("study plan pace & calendar helpers", () => {
   it("computes days between ISO dates accurately", () => {
@@ -27,5 +32,32 @@ describe("study plan pace & calendar helpers", () => {
     expect(nonNull.length).toBe(31);
     expect(nonNull[0]).toBe("2026-12-01");
     expect(nonNull[30]).toBe("2026-12-31");
+  });
+
+  it("describes topic and task deadlines concisely without timezone drift", () => {
+    expect(describeDeadline("2026-12-20", "2026-12-22")).toEqual({
+      label: "2d overdue",
+      tone: "overdue",
+      daysLeft: -2,
+    });
+    expect(describeDeadline("2026-12-22", "2026-12-22")).toEqual({
+      label: "Due today",
+      tone: "today",
+      daysLeft: 0,
+    });
+    expect(describeDeadline("2026-12-23", "2026-12-22")).toEqual({
+      label: "Due tomorrow",
+      tone: "soon",
+      daysLeft: 1,
+    });
+    expect(describeDeadline("2026-12-27", "2026-12-22")).toEqual({
+      label: "Due in 5d",
+      tone: "soon",
+      daysLeft: 5,
+    });
+    const far = describeDeadline("2027-01-20", "2026-12-22");
+    expect(far.tone).toBe("upcoming");
+    expect(far.daysLeft).toBe(29);
+    expect(far.label).toContain("Due ");
   });
 });

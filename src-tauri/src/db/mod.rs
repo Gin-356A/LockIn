@@ -91,14 +91,64 @@ mod tests {
     #[test]
     fn migrations_are_idempotent() {
         let db = Database::open_in_memory().expect("open in-memory db");
-        assert_eq!(db.current_schema_version().unwrap(), 2);
+        assert_eq!(db.current_schema_version().unwrap(), 3);
 
         // Running migrations again should not error or bump version unexpectedly
         {
             let mut guard = db.conn.lock().unwrap();
             let v = migrations::run_migrations(&mut guard).unwrap();
-            assert_eq!(v, 2);
+            assert_eq!(v, 3);
         }
-        assert_eq!(db.current_schema_version().unwrap(), 2);
+        assert_eq!(db.current_schema_version().unwrap(), 3);
+    }
+
+    #[test]
+    fn migration_v3_adds_deadlines_without_losing_v2_data() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+        // Simulate an existing v2 database before v3 migration runs
+        conn.execute_batch(
+            "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
+             CREATE TABLE tasks (
+                id TEXT PRIMARY KEY, title TEXT NOT NULL, first_step TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'todo', focus_date TEXT, rollover_offered_on TEXT,
+                resource_type TEXT NOT NULL DEFAULT 'none', pdf_path TEXT,
+                pdf_last_page INTEGER NOT NULL DEFAULT 1, pdf_page_goal INTEGER,
+                youtube_url TEXT, youtube_id TEXT, youtube_is_playlist INTEGER NOT NULL DEFAULT 0,
+                youtube_last_seconds REAL NOT NULL DEFAULT 0, youtube_speed REAL NOT NULL DEFAULT 1.0,
+                created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, completed_at INTEGER
+             );
+             CREATE TABLE study_plans (
+                id TEXT PRIMARY KEY, title TEXT NOT NULL, deadline TEXT, notes TEXT,
+                created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+             );
+             CREATE TABLE study_topics (
+                id TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES study_plans(id) ON DELETE CASCADE,
+                title TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0,
+                completed INTEGER NOT NULL DEFAULT 0, completed_at INTEGER,
+                linked_task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+                created_at INTEGER NOT NULL
+             );
+             INSERT INTO schema_migrations VALUES (1, 1000), (2, 1000);
+             INSERT INTO tasks (id, title, first_step, created_at, updated_at)
+               VALUES ('t1', 'Existing task', 'Open notes', 1000, 1000);
+             INSERT INTO study_plans (id, title, deadline, created_at, updated_at)
+               VALUES ('p1', 'Existing plan', '2027-02-01', 1000, 1000);
+             INSERT INTO study_topics (id, plan_id, title, created_at)
+               VALUES ('tp1', 'p1', 'Existing topic', 1000);",
+        )
+        .unwrap();
+
+        let version = migrations::run_migrations(&mut conn).unwrap();
+        assert_eq!(version, 3);
+
+        let task_deadline: Option<String> = conn
+            .query_row("SELECT deadline FROM tasks WHERE id = 't1'", [], |r| r.get(0))
+            .unwrap();
+        let topic_deadline: Option<String> = conn
+            .query_row("SELECT deadline FROM study_topics WHERE id = 'tp1'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(task_deadline, None);
+        assert_eq!(topic_deadline, None);
     }
 }

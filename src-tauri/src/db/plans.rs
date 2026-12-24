@@ -14,6 +14,7 @@ fn row_to_topic(row: &Row<'_>) -> rusqlite::Result<StudyTopic> {
         id: row.get("id")?,
         plan_id: row.get("plan_id")?,
         title: row.get("title")?,
+        deadline: row.get("deadline")?,
         position: row.get("position")?,
         completed: row.get::<_, i64>("completed")? != 0,
         completed_at: row.get("completed_at")?,
@@ -22,7 +23,7 @@ fn row_to_topic(row: &Row<'_>) -> rusqlite::Result<StudyTopic> {
     })
 }
 
-fn validate_deadline(deadline: Option<&str>) -> Result<Option<String>, DbError> {
+pub(crate) fn validate_deadline(deadline: Option<&str>) -> Result<Option<String>, DbError> {
     let Some(raw) = deadline.map(str::trim).filter(|s| !s.is_empty()) else {
         return Ok(None);
     };
@@ -244,6 +245,41 @@ impl Database {
         })
     }
 
+    pub fn set_study_topic_deadline(
+        &self,
+        topic_id: &str,
+        deadline: Option<&str>,
+    ) -> Result<StudyTopic, DbError> {
+        let validated = validate_deadline(deadline)?;
+        let now = Utc::now().timestamp_millis();
+        self.with_conn(|conn| {
+            let plan_id: Option<String> = conn
+                .query_row(
+                    "SELECT plan_id FROM study_topics WHERE id = ?1",
+                    params![topic_id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let Some(plan_id) = plan_id else {
+                return Err(DbError::NotFound(format!("Topic {topic_id} not found")));
+            };
+            conn.execute(
+                "UPDATE study_topics SET deadline = ?1 WHERE id = ?2",
+                params![validated, topic_id],
+            )?;
+            conn.execute(
+                "UPDATE study_plans SET updated_at = ?1 WHERE id = ?2",
+                params![now, plan_id],
+            )?;
+            conn.query_row(
+                "SELECT * FROM study_topics WHERE id = ?1",
+                params![topic_id],
+                row_to_topic,
+            )
+            .map_err(DbError::from)
+        })
+    }
+
     pub fn delete_study_topic(&self, topic_id: &str) -> Result<(), DbError> {
         self.with_conn(|conn| {
             let affected = conn.execute("DELETE FROM study_topics WHERE id = ?1", params![topic_id])?;
@@ -262,14 +298,19 @@ impl Database {
         first_step: &str,
         today: &str,
     ) -> Result<(Task, bool), DbError> {
-        let (plan_title, topic_title): (String, String) = self.with_conn(|conn| {
+        let (plan_title, topic_title, topic_deadline, plan_deadline): (
+            String,
+            String,
+            Option<String>,
+            Option<String>,
+        ) = self.with_conn(|conn| {
             conn.query_row(
-                "SELECT p.title, t.title
+                "SELECT p.title, t.title, t.deadline, p.deadline
                  FROM study_topics t
                  JOIN study_plans p ON p.id = t.plan_id
                  WHERE t.id = ?1",
                 params![topic_id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()?
             .ok_or_else(|| DbError::NotFound(format!("Topic {topic_id} not found")))
@@ -277,12 +318,14 @@ impl Database {
 
         let focus_count = self.count_focus_tasks_for_date(today)?;
         let can_focus_today = focus_count < MAX_DAILY_FOCUS_TASKS;
+        let effective_deadline = topic_deadline.or(plan_deadline);
 
         let created = self.create_task(
             CreateTaskInput {
                 title: format!("{plan_title}: {topic_title}"),
                 first_step: first_step.to_string(),
                 focus_today: Some(can_focus_today),
+                deadline: effective_deadline,
                 resource_type: None,
                 pdf_path: None,
                 youtube_url: None,
@@ -331,7 +374,16 @@ mod tests {
         assert!(toggled.completed);
         assert!(toggled.completed_at.is_some());
 
-        // Send second topic to Today's Focus
+        // Set per-topic deadline, validate bad date rejection, and verify send_topic_to_today inherits it
+        let with_deadline = db
+            .set_study_topic_deadline(&plan.topics[1].id, Some("2027-01-04"))
+            .unwrap();
+        assert_eq!(with_deadline.deadline.as_deref(), Some("2027-01-04"));
+        assert!(db
+            .set_study_topic_deadline(&plan.topics[1].id, Some("not-a-date"))
+            .is_err());
+
+        // Send second topic to Today's Focus (should inherit topic's own deadline)
         let (task, added_to_today) = db
             .send_topic_to_today(
                 &plan.topics[1].id,
@@ -342,6 +394,18 @@ mod tests {
         assert!(added_to_today);
         assert_eq!(task.title, "Operating Systems Midterm: Threads");
         assert_eq!(task.focus_date.as_deref(), Some(today));
+        assert_eq!(task.deadline.as_deref(), Some("2027-01-04"));
+
+        // Clearing topic deadline works and third topic falls back to plan deadline when sent
+        let cleared_topic = db
+            .set_study_topic_deadline(&plan.topics[1].id, None)
+            .unwrap();
+        assert_eq!(cleared_topic.deadline, None);
+
+        let (task2, _) = db
+            .send_topic_to_today(&plan.topics[2].id, "Skim scheduling notes", today)
+            .unwrap();
+        assert_eq!(task2.deadline.as_deref(), Some("2027-01-15"));
 
         // Add more topics & cascade delete plan
         let updated = db

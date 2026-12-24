@@ -86,24 +86,17 @@ export function ParkingLotScreen({
   };
 
   return (
-    <div className="mx-auto max-w-2xl space-y-8">
+    <div className="mx-auto max-w-2xl space-y-7">
       <header className="border-b border-line pb-5">
-        <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-faint">
-          Scratchpad &amp; Parking Lot
-        </p>
-        <h1
-          className="mt-1.5 text-3xl font-normal tracking-[-0.02em] text-ink"
-          style={{ fontFamily: "var(--font-serif-display)" }}
-        >
+        <h1 className="text-xl font-semibold tracking-[-0.025em] text-ink">
           Mind Dump
         </h1>
-        <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
-          Write down random thoughts that pop up while studying — calls to make,
-          bills to check, errands — so your brain lets go of them. Press{" "}
+        <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+          Park distracting thoughts mid-session and review them on breaks. Press{" "}
           <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink">
             Ctrl+Shift+P
           </kbd>{" "}
-          anytime during a session.
+          anytime.
         </p>
       </header>
 
@@ -135,17 +128,17 @@ export function ParkingLotScreen({
       </form>
 
       {error ? (
-        <p role="alert" className="text-xs text-red-400">
+        <p role="alert" className="text-xs text-danger">
           {error}
         </p>
       ) : null}
 
       {/* Unreviewed thoughts */}
       <section aria-labelledby="parked-open-heading">
-        <div className="mb-3 flex items-baseline justify-between">
+        <div className="mb-2.5 flex items-baseline justify-between">
           <h2
             id="parked-open-heading"
-            className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted"
+            className="text-xs font-medium text-ink-muted"
           >
             To review
           </h2>
@@ -281,7 +274,7 @@ export function ParkingLotScreen({
                             type="button"
                             onClick={() => void onDelete(item.id)}
                             aria-label="Delete thought"
-                            className="rounded p-1 text-ink-muted hover:bg-surface-2 hover:text-red-400"
+                            className="rounded p-1 text-ink-muted hover:bg-surface-2 hover:text-danger"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -299,7 +292,7 @@ export function ParkingLotScreen({
       {/* Handled / reviewed archive */}
       {reviewedItems.length > 0 ? (
         <details>
-          <summary className="cursor-pointer select-none font-mono text-[11px] uppercase tracking-wider text-ink-faint hover:text-ink-muted">
+          <summary className="cursor-pointer select-none text-xs font-medium text-ink-faint hover:text-ink-muted">
             Handled ({reviewedItems.length})
           </summary>
           <div className="mt-2 divide-y divide-line/60">
@@ -328,7 +321,7 @@ export function ParkingLotScreen({
                   type="button"
                   onClick={() => void onDelete(item.id)}
                   aria-label="Delete thought"
-                  className="rounded p-1 text-ink-faint opacity-0 transition group-hover:opacity-100 hover:text-red-400"
+                  className="rounded p-1 text-ink-faint opacity-0 transition group-hover:opacity-100 hover:text-danger"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>

@@ -4,7 +4,9 @@ use chrono::{DateTime, Duration, Local, NaiveDate, Utc};
 use rusqlite::{params, Row};
 use uuid::Uuid;
 
-use super::models::{DailyReviewStats, DayFocusSummary, FocusSession, QuitReasonCount};
+use super::models::{
+    DailyReviewStats, DayFocusSummary, FocusSession, QuitReasonCount, StudyRoundLogItem,
+};
 use super::{Database, DbError};
 
 fn row_to_session(row: &Row<'_>) -> rusqlite::Result<FocusSession> {
@@ -221,6 +223,39 @@ impl Database {
             })
             .collect();
 
+        let recent_rounds: Vec<StudyRoundLogItem> = self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT s.id, s.task_id, COALESCE(t.title, 'Deleted task') AS task_title,
+                        s.mode, s.round_number, s.planned_seconds, s.actual_seconds,
+                        s.started_at, s.ended_at, s.status, s.quit_reason
+                 FROM focus_sessions s
+                 LEFT JOIN tasks t ON t.id = s.task_id
+                 WHERE s.phase = 'work' AND s.status IN ('completed', 'quit_early')
+                 ORDER BY s.started_at DESC
+                 LIMIT 40",
+            )?;
+            let rows = stmt.query_map([], |row| {
+                Ok(StudyRoundLogItem {
+                    id: row.get(0)?,
+                    task_id: row.get(1)?,
+                    task_title: row.get(2)?,
+                    mode: row.get(3)?,
+                    round_number: row.get(4)?,
+                    planned_seconds: row.get(5)?,
+                    actual_seconds: row.get(6)?,
+                    started_at: row.get(7)?,
+                    ended_at: row.get(8)?,
+                    status: row.get(9)?,
+                    quit_reason: row.get(10)?,
+                })
+            })?;
+            let mut rounds = Vec::new();
+            for item in rows {
+                rounds.push(item?);
+            }
+            Ok(rounds)
+        })?;
+
         Ok(DailyReviewStats {
             today_date: today.to_string(),
             total_lifetime_focus_seconds,
@@ -230,6 +265,7 @@ impl Database {
             today_early_quits,
             today_quit_reasons,
             last_7_days,
+            recent_rounds,
         })
     }
 }
@@ -248,6 +284,7 @@ mod tests {
                     title: "Study Rust".into(),
                     first_step: "Read chapter 1".into(),
                     focus_today: Some(true),
+                    deadline: None,
                     resource_type: None,
                     pdf_path: None,
                     youtube_url: None,
@@ -292,6 +329,7 @@ mod tests {
                     title: "Study Algorithms".into(),
                     first_step: "Open chapter 3".into(),
                     focus_today: Some(true),
+                    deadline: None,
                     resource_type: None,
                     pdf_path: None,
                     youtube_url: None,
@@ -330,5 +368,81 @@ mod tests {
         assert_eq!(stats.today_quit_reasons[0].reason, "Interrupted");
         assert_eq!(stats.last_7_days.len(), 7);
         assert_eq!(stats.last_7_days[6].focus_seconds, 1800);
+        assert_eq!(stats.recent_rounds.len(), 2);
+        assert_eq!(stats.recent_rounds[0].task_title, "Study Algorithms");
+    }
+
+    #[test]
+    fn recent_rounds_log_orders_newest_first_and_excludes_breaks_and_running() {
+        let db = Database::open_in_memory().unwrap();
+        let today = Local::now().format("%Y-%m-%d").to_string();
+        let base_ms = Utc::now().timestamp_millis() - 10_000;
+
+        let t1 = db
+            .create_task(
+                CreateTaskInput {
+                    title: "OS Chapter 4".into(),
+                    first_step: "Open PDF".into(),
+                    focus_today: Some(true),
+                    deadline: None,
+                    resource_type: None,
+                    pdf_path: None,
+                    youtube_url: None,
+                },
+                &today,
+            )
+            .unwrap();
+        let t2 = db
+            .create_task(
+                CreateTaskInput {
+                    title: "Linear Algebra".into(),
+                    first_step: "Solve Q1".into(),
+                    focus_today: Some(false),
+                    deadline: None,
+                    resource_type: None,
+                    pdf_path: None,
+                    youtube_url: None,
+                },
+                &today,
+            )
+            .unwrap();
+
+        let r1 = db
+            .create_session(&t1.id, "five_min", "work", 1, 300, base_ms)
+            .unwrap();
+        db.finish_session(&r1.id, "completed", 300, None, 0, None)
+            .unwrap();
+
+        let r2 = db
+            .create_session(&t2.id, "pomodoro", "work", 1, 1500, base_ms + 5000)
+            .unwrap();
+        db.finish_session(&r2.id, "quit_early", 600, Some("Fatigue"), 0, None)
+            .unwrap();
+
+        // Still-running session and break session must NOT appear in the finished round log
+        let _running = db
+            .create_session(&t1.id, "pomodoro", "work", 2, 1500, base_ms + 7000)
+            .unwrap();
+        let brk = db
+            .create_session(&t1.id, "pomodoro", "short_break", 1, 300, base_ms + 6000)
+            .unwrap();
+        db.finish_session(&brk.id, "completed", 300, None, 0, None)
+            .unwrap();
+
+        let stats = db.get_daily_review_stats(&today).unwrap();
+        assert_eq!(stats.recent_rounds.len(), 2);
+
+        // Newest first (r2 then r1)
+        assert_eq!(stats.recent_rounds[0].id, r2.id);
+        assert_eq!(stats.recent_rounds[0].task_title, "Linear Algebra");
+        assert_eq!(stats.recent_rounds[0].status, "quit_early");
+        assert_eq!(stats.recent_rounds[0].actual_seconds, 600);
+        assert_eq!(stats.recent_rounds[0].planned_seconds, 1500);
+        assert_eq!(stats.recent_rounds[0].quit_reason.as_deref(), Some("Fatigue"));
+
+        assert_eq!(stats.recent_rounds[1].id, r1.id);
+        assert_eq!(stats.recent_rounds[1].task_title, "OS Chapter 4");
+        assert_eq!(stats.recent_rounds[1].mode, "five_min");
+        assert_eq!(stats.recent_rounds[1].status, "completed");
     }
 }

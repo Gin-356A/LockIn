@@ -1,48 +1,55 @@
 @import "tailwindcss";
 
 @theme {
-  --color-desk: #131311;
-  --color-rail: #0e0e0c;
-  --color-surface: #1b1a17;
-  --color-surface-2: #22211d;
-  --color-line: #292723;
-  --color-line-strong: #3b3832;
-  --color-ink: #edeae2;
-  --color-ink-muted: #9b9589;
-  --color-ink-faint: #676258;
-  --color-accent: #d6a354;
-  --color-accent-hover: #e3b46a;
-  --color-accent-ink: #17130c;
-  --color-sage: #7ea88c;
-  --font-serif-display: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+  --color-desk: #0d0d0f;
+  --color-rail: #09090b;
+  --color-surface: #141417;
+  --color-surface-2: #1c1c21;
+  --color-line: #232329;
+  --color-line-strong: #32323b;
+  --color-ink: #f4f4f6;
+  --color-ink-muted: #a1a1aa;
+  --color-ink-faint: #7c7c86;
+  --color-accent: #f4f4f6;
+  --color-accent-hover: #ffffff;
+  --color-accent-ink: #09090b;
+  --color-sage: #4ea87b;
+  --color-danger: #f87171;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "Ubuntu",
+    "Cantarell", system-ui, sans-serif;
+  --font-mono:
+    ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas,
+    monospace;
 }
 
 :root {
   color-scheme: dark;
-  accent-color: #d6a354;
-  --scrollbar-track: #131311;
-  --scrollbar-thumb: #36332e;
+  accent-color: #52525b;
+  --scrollbar-track: #0d0d0f;
+  --scrollbar-thumb: #32323b;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --color-desk: #f6f3ec;
-  --color-rail: #eeeadf;
-  --color-surface: #fcfaf5;
-  --color-surface-2: #ebe6da;
-  --color-line: #ded8ca;
-  --color-line-strong: #c8c0af;
-  --color-ink: #1e1c18;
-  --color-ink-muted: #5c574d;
-  --color-ink-faint: #878073;
-  --color-accent: #b37a27;
-  --color-accent-hover: #9b661c;
-  --color-accent-ink: #fcfaf5;
-  --color-sage: #487857;
-  accent-color: #b37a27;
-  --scrollbar-track: #f6f3ec;
-  --scrollbar-thumb: #c8c0af;
+  --color-desk: #ffffff;
+  --color-rail: #f6f6f7;
+  --color-surface: #fafafa;
+  --color-surface-2: #efefef;
+  --color-line: #e4e4e7;
+  --color-line-strong: #c8c8cf;
+  --color-ink: #09090b;
+  --color-ink-muted: #52525b;
+  --color-ink-faint: #6c6c75;
+  --color-accent: #18181b;
+  --color-accent-hover: #27272a;
+  --color-accent-ink: #ffffff;
+  --color-sage: #1f7a4c;
+  --color-danger: #dc2626;
+  accent-color: #27272a;
+  --scrollbar-track: #ffffff;
+  --scrollbar-thumb: #c8c8cf;
 }
 
 @supports not (scrollbar-color: auto) {
@@ -51,8 +58,8 @@
   }
 
   ::-webkit-scrollbar {
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
   }
 
   ::-webkit-scrollbar-thumb {
@@ -66,7 +73,25 @@
 }
 
 body {
+  font-family: var(--font-sans);
+  background-color: var(--color-desk);
+  color: var(--color-ink);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-ink) 16%, transparent);
+  color: var(--color-ink);
+}
+
+/* Crisp keyboard focus visibility across native controls */
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--color-line-strong);
+  outline-offset: 2px;
 }
 
 /* Native <dialog> modal scroll containment and backdrop styling */
@@ -77,14 +102,14 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background: rgb(10 10 8 / 0.72);
-  backdrop-filter: blur(3px);
+  background: rgb(0 0 0 / 0.65);
+  backdrop-filter: blur(4px);
 }
 
 /* Validate inputs only after user interaction */
 input:user-invalid,
 textarea:user-invalid {
-  border-color: rgb(224 108 101 / 0.8);
+  border-color: var(--color-danger);
 }
 
 .visually-hidden:where(:not(:focus-within, :active)) {
@@ -97,4 +122,25 @@ textarea:user-invalid {
   padding: 0 !important;
   border: 0 !important;
   white-space: nowrap !important;
+}
+
+/* Compositor-only drawer transitions for auto-hiding focus chrome */
+.focus-drawer {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease-out;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .focus-drawer {
+    transition: opacity 120ms ease-out;
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    --color-line: CanvasText;
+    --color-line-strong: CanvasText;
+  }
 }

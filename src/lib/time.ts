@@ -77,3 +77,53 @@ export function shortWeekdayLabel(isoDate: string): string {
   const date = new Date(parts[0], parts[1] - 1, parts[2]);
   return date.toLocaleDateString(undefined, { weekday: "short" });
 }
+
+function localIsoFromDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function formatRoundTimestamp(
+  timestampMs: number,
+  todayIso: string
+): string {
+  const date = new Date(timestampMs);
+  if (Number.isNaN(date.getTime())) return "";
+
+  const timeText = date.toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const dateIso = localIsoFromDate(date);
+  if (dateIso === todayIso) {
+    return `Today, ${timeText}`;
+  }
+
+  const [ty, tm, td] = todayIso.split("-").map(Number);
+  if (ty && tm && td) {
+    const yesterday = new Date(ty, tm - 1, td - 1);
+    if (dateIso === localIsoFromDate(yesterday)) {
+      return `Yesterday, ${timeText}`;
+    }
+  }
+
+  const shortDate = date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+  return `${shortDate}, ${timeText}`;
+}
+
+export function formatRoundDuration(
+  actualSeconds: number,
+  plannedSeconds: number,
+  status: "completed" | "quit_early"
+): string {
+  const actual = formatHumanDuration(actualSeconds);
+  if (status === "quit_early" && plannedSeconds > 0) {
+    return `${actual} / ${formatHumanDuration(plannedSeconds)}`;
+  }
+  return actual;
+}

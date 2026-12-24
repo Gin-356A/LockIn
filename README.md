@@ -45,19 +45,41 @@ See [browser-extension/README.md](browser-extension/README.md).
 
 ## Enabling Signed Automatic In-App Updates (One-Time 3-Minute Setup)
 
-LockIn includes `tauri-plugin-updater` and [.github/workflows/release.yml](.github/workflows/release.yml) for automatic updates on **Windows (`.exe`/`.msi`)** and **Ubuntu AppImage**:
+LockIn includes `tauri-plugin-updater` and [.github/workflows/release.yml](.github/workflows/release.yml) for automatic updates on **Ubuntu `.AppImage`** and **Windows (`.exe`/`.msi`)**:
 
-1. Generate a signing key pair once on your machine (NEVER commit the private key):
+1. Generate a signing key pair once on your machine (**never** commit the private key):
    ```bash
    npx tauri signer generate -w ~/.tauri/lockin.key
    ```
-2. On GitHub, open **Settings → Secrets and variables → Actions → New repository secret** and add:
-   - `TAURI_SIGNING_PRIVATE_KEY` → paste the contents of `~/.tauri/lockin.key`
-   - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` → the password you chose (leave blank if none)
-   - `TAURI_UPDATER_PUBKEY` → paste the contents of `~/.tauri/lockin.key.pub`
-3. Whenever you want to publish a new auto-updating release, bump `"version"` in `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`, then push a tag:
+2. Add the 3 repository secrets on GitHub (**Settings → Secrets and variables → Actions → New repository secret**, or via `gh secret set`):
+   - `TAURI_SIGNING_PRIVATE_KEY` → contents of `~/.tauri/lockin.key`
+   - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` → the password you chose (or empty if none)
+   - `TAURI_UPDATER_PUBKEY` → contents of `~/.tauri/lockin.key.pub`
+3. Whenever you want to publish a new auto-updating release, bump the version across all 3 manifests and push a matching `v*` tag:
    ```bash
+   npm run release:bump -- 0.2.0
+   git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml
+   git commit -m "Release v0.2.0"
    git tag v0.2.0
-   git push origin v0.2.0
+   git push origin main v0.2.0
    ```
-   GitHub Actions builds & signs `.deb`, `.AppImage`, `.exe`, `.msi`, and `latest.json` onto **GitHub Releases**, and installed copies of LockIn automatically offer **"Update & restart"**.
+   GitHub Actions verifies version consistency, builds & signs `.AppImage`, `.deb`, `.exe`, `.msi`, and `latest.json` onto **GitHub Releases**. Installed signed copies (Ubuntu `.AppImage` and Windows `.exe`/`.msi`) automatically offer **"Update & restart"**.
+
+### Switching Ubuntu from `.deb` to Auto-Updating `.AppImage`
+1. Uninstall any previous `.deb` install so there's only one copy:
+   ```bash
+   sudo apt remove lock-in
+   ```
+2. On Ubuntu 24.04 / 26.04+, install FUSE 2 once if the AppImage asks for `libfuse.so.2`:
+   ```bash
+   sudo apt install libfuse2t64
+   ```
+3. Download `LockIn_*_amd64.AppImage` from **GitHub Releases**, move it to e.g. `~/Applications/LockIn.AppImage`, and make it executable:
+   ```bash
+   chmod +x ~/Applications/LockIn.AppImage
+   ```
+   *(Optional: install **Gear Lever** to add the AppImage cleanly to your Ubuntu app menu and dock.)*
+4. Update your Wayland custom shortcut command in **Settings → Keyboard → Custom Shortcuts** to:
+   ```bash
+   /home/<you>/Applications/LockIn.AppImage --parking-lot
+   ```

@@ -6,6 +6,8 @@ import {
   ExternalLink,
   Gauge,
   Link2,
+  Pin,
+  PinOff,
   RotateCcw,
 } from "lucide-react";
 import { NotesPanel } from "../components/NotesPanel";
@@ -32,6 +34,8 @@ interface YouTubeStudyScreenProps {
   onAddNote: (content: string, videoSeconds: number) => Promise<void>;
   onUpdateNote: (id: string, content: string) => Promise<void>;
   onDeleteNote: (id: string) => Promise<void>;
+  chromeAutoHidden: boolean;
+  onToggleChromePin: () => void;
 }
 
 interface PlayerErrorState {
@@ -97,6 +101,8 @@ export function YouTubeStudyScreen({
   onAddNote,
   onUpdateNote,
   onDeleteNote,
+  chromeAutoHidden,
+  onToggleChromePin,
 }: YouTubeStudyScreenProps) {
   const [mediaServerUrl, setMediaServerUrl] = useState<string | null>(null);
   const [currentSeconds, setCurrentSeconds] = useState(
@@ -110,6 +116,30 @@ export function YouTubeStudyScreen({
   const [urlEditorOpen, setUrlEditorOpen] = useState(!task.youtubeUrl);
   const [urlDraft, setUrlDraft] = useState(task.youtubeUrl ?? "");
   const [urlError, setUrlError] = useState<string | null>(null);
+  const [timerBarHovered, setTimerBarHovered] = useState(false);
+  const [timerBarFocused, setTimerBarFocused] = useState(false);
+  const timerLeaveRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const openTimerDrawer = useCallback(() => {
+    if (timerLeaveRef.current) {
+      clearTimeout(timerLeaveRef.current);
+      timerLeaveRef.current = null;
+    }
+    setTimerBarHovered(true);
+  }, []);
+
+  const scheduleCloseTimerDrawer = useCallback(() => {
+    if (timerLeaveRef.current) clearTimeout(timerLeaveRef.current);
+    timerLeaveRef.current = setTimeout(() => setTimerBarHovered(false), 240);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (timerLeaveRef.current) clearTimeout(timerLeaveRef.current);
+    };
+  }, []);
+
+  const timerBarVisible = !chromeAutoHidden || timerBarHovered || timerBarFocused;
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const lastSavedSecondsRef = useRef(Math.max(0, task.youtubeLastSeconds || 0));
@@ -265,23 +295,70 @@ export function YouTubeStudyScreen({
   };
 
   return (
-    <div className="flex h-full flex-col gap-3">
-      {/* Top Timer Bar */}
-      <TimerBar
-        task={task}
-        timer={timer}
-        onStart={onStartTimer}
-        onPause={onPauseTimer}
-        onResume={onResumeTimer}
-        onRequestStopEarly={onRequestStopEarly}
-        onOpenSettings={onOpenSettings}
-        onOpenParkingLot={onOpenParkingLot}
-      />
+    <div className="relative flex h-full flex-col gap-3">
+      {/* Top Timer Bar (auto-hides into top-edge drawer during focus so clock stays out of sight) */}
+      {chromeAutoHidden ? (
+        <>
+          <div
+            onMouseEnter={openTimerDrawer}
+            onMouseLeave={scheduleCloseTimerDrawer}
+            className="group absolute -top-4 inset-x-0 z-20 flex h-4 items-center justify-center"
+          >
+            <button
+              type="button"
+              onClick={openTimerDrawer}
+              aria-label="Reveal timer bar"
+              title="Hover top edge or press Ctrl+\ for timer controls"
+              className="flex h-3 w-20 items-center justify-center rounded-full focus:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+            >
+              <span className="h-0.5 w-10 rounded-full bg-line-strong/70 transition group-hover:w-16 group-hover:bg-accent/80" />
+            </button>
+          </div>
+
+          <div
+            onMouseEnter={openTimerDrawer}
+            onMouseLeave={scheduleCloseTimerDrawer}
+            onFocus={() => setTimerBarFocused(true)}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                setTimerBarFocused(false);
+              }
+            }}
+            className={`focus-drawer absolute inset-x-0 top-0 z-30 shadow-2xl ${
+              timerBarVisible
+                ? "translate-y-0 opacity-100"
+                : "-translate-y-[120%] opacity-0 pointer-events-none"
+            }`}
+          >
+            <TimerBar
+              task={task}
+              timer={timer}
+              onStart={onStartTimer}
+              onPause={onPauseTimer}
+              onResume={onResumeTimer}
+              onRequestStopEarly={onRequestStopEarly}
+              onOpenSettings={onOpenSettings}
+              onOpenParkingLot={onOpenParkingLot}
+            />
+          </div>
+        </>
+      ) : (
+        <TimerBar
+          task={task}
+          timer={timer}
+          onStart={onStartTimer}
+          onPause={onPauseTimer}
+          onResume={onResumeTimer}
+          onRequestStopEarly={onRequestStopEarly}
+          onOpenSettings={onOpenSettings}
+          onOpenParkingLot={onOpenParkingLot}
+        />
+      )}
 
       {/* Video + Notes split layout */}
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[1fr_20rem]">
         {/* Left: Distraction-free YouTube player */}
-        <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-surface">
+        <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-line bg-surface">
           {/* Player toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2 text-xs">
             <div className="flex items-center gap-2">
@@ -336,6 +413,27 @@ export function YouTubeStudyScreen({
               <span className="ml-1.5 rounded bg-desk px-2 py-0.5 font-mono text-[11px] text-ink-muted tabular-nums">
                 {formatCountdown(currentSeconds)}
               </span>
+              <button
+                type="button"
+                onClick={onToggleChromePin}
+                title={
+                  chromeAutoHidden
+                    ? "Pin sidebar & timer bar (Ctrl+\\)"
+                    : "Auto-hide sidebar & timer bar (Ctrl+\\)"
+                }
+                aria-label={
+                  chromeAutoHidden
+                    ? "Pin sidebar and timer bar"
+                    : "Hide sidebar and timer bar"
+                }
+                className="ml-1 inline-flex items-center gap-1 rounded-md border border-line-strong px-2 py-0.5 text-[11px] text-ink-muted transition hover:border-ink-faint hover:text-ink"
+              >
+                {chromeAutoHidden ? (
+                  <Pin className="h-3 w-3" aria-hidden="true" />
+                ) : (
+                  <PinOff className="h-3 w-3" aria-hidden="true" />
+                )}
+              </button>
             </div>
           </div>
 
@@ -361,7 +459,7 @@ export function YouTubeStudyScreen({
                 </button>
               </div>
               {urlError ? (
-                <p role="alert" className="text-[11px] text-red-400">
+                <p role="alert" className="text-[11px] text-danger">
                   {urlError}
                 </p>
               ) : null}
@@ -380,7 +478,7 @@ export function YouTubeStudyScreen({
                 </p>
               </div>
             ) : playerError ? (
-              <div className="max-w-md space-y-4 rounded-xl border border-line bg-surface p-6 text-center">
+              <div className="max-w-md space-y-4 rounded-lg border border-line bg-surface p-6 text-center">
                 <AlertTriangle className="mx-auto h-7 w-7 text-accent" />
                 <div>
                   <h2 className="text-sm font-semibold text-ink">
@@ -427,10 +525,7 @@ export function YouTubeStudyScreen({
                   <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-desk/95 p-6 text-center">
                     <CheckCircle2 className="h-9 w-9 text-sage" />
                     <div>
-                      <h2
-                        className="text-lg font-normal text-ink"
-                        style={{ fontFamily: "var(--font-serif-display)" }}
-                      >
+                      <h2 className="text-base font-semibold tracking-[-0.015em] text-ink">
                         Video finished
                       </h2>
                       <p className="mt-1 text-xs text-ink-muted">

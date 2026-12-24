@@ -144,6 +144,7 @@ mod tests {
                     title: "Read Linear Algebra".into(),
                     first_step: "Open chapter 2".into(),
                     focus_today: Some(true),
+                    deadline: None,
                     resource_type: None,
                     pdf_path: None,
                     youtube_url: None,

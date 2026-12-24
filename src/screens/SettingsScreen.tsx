@@ -207,25 +207,22 @@ export function SettingsScreen({
   };
 
   return (
-    <div className="mx-auto max-w-2xl space-y-10 pb-12">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
+    <div className="mx-auto max-w-2xl space-y-8 pb-12">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-5">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-faint">
-            Preferences &amp; Distraction Guard
-          </p>
-          <h1
-            className="mt-1.5 text-3xl font-normal tracking-[-0.02em] text-ink"
-            style={{ fontFamily: "var(--font-serif-display)" }}
-          >
+          <h1 className="text-xl font-semibold tracking-[-0.025em] text-ink">
             Settings
           </h1>
+          <p className="mt-0.5 text-xs text-ink-muted">
+            Timer, chimes, appearance, shortcuts, and distraction guard.
+          </p>
         </div>
 
         <button
           type="submit"
           form="settings-main-form"
           disabled={saving}
-          className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-hover active:translate-y-px disabled:opacity-50"
+          className="rounded-md bg-accent px-3.5 py-1.5 text-xs font-medium text-accent-ink transition hover:bg-accent-hover active:translate-y-px disabled:opacity-50"
         >
           {saving ? "Saving…" : "Save changes"}
         </button>
@@ -243,7 +240,7 @@ export function SettingsScreen({
       {errorMsg ? (
         <div
           role="alert"
-          className="rounded-lg border border-red-500/35 bg-red-500/10 px-4 py-2.5 text-xs text-red-300"
+          className="rounded-lg border border-red-500/35 bg-red-500/10 px-4 py-2.5 text-xs text-danger"
         >
           {errorMsg}
         </div>
@@ -257,9 +254,7 @@ export function SettingsScreen({
       >
         {/* Timer Lengths */}
         <section className="space-y-3">
-          <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
-            Pomodoro rhythm
-          </h2>
+          <h2 className="text-xs font-medium text-ink">Pomodoro rhythm</h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <label className="block">
               <span className="text-xs text-ink-muted">Focus (min)</span>
@@ -311,9 +306,7 @@ export function SettingsScreen({
         {/* Sounds */}
         <section className="space-y-3 border-t border-line pt-7">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
-              Completion chimes
-            </h2>
+            <h2 className="text-xs font-medium text-ink">Completion chimes</h2>
             <button
               type="button"
               onClick={() => setSoundEnabled((v) => !v)}
@@ -392,12 +385,12 @@ export function SettingsScreen({
 
         {/* Appearance & Startup */}
         <section className="space-y-4 border-t border-line pt-7">
-          <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
-            Appearance &amp; System
+          <h2 className="text-xs font-medium text-ink">
+            Appearance &amp; system
           </h2>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="flex items-center justify-between rounded-xl border border-line bg-surface p-4">
+            <div className="flex items-center justify-between rounded-lg border border-line bg-surface p-4">
               <div>
                 <p className="text-xs font-medium text-ink">Theme</p>
                 <p className="text-[11px] text-ink-faint">
@@ -434,7 +427,7 @@ export function SettingsScreen({
               </div>
             </div>
 
-            <label className="flex cursor-pointer items-center justify-between rounded-xl border border-line bg-surface p-4">
+            <label className="flex cursor-pointer items-center justify-between rounded-lg border border-line bg-surface p-4">
               <div>
                 <p className="text-xs font-medium text-ink">Start on login</p>
                 <p className="text-[11px] text-ink-faint">
@@ -451,7 +444,7 @@ export function SettingsScreen({
           </div>
 
           {/* Automatic Updates */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface p-4">
             <label className="flex cursor-pointer items-center gap-3">
               <input
                 type="checkbox"
@@ -512,13 +505,13 @@ export function SettingsScreen({
         {/* Shortcuts & Honest Wayland Workaround */}
         <section className="space-y-3 border-t border-line pt-7">
           <div className="flex items-center gap-2">
-            <Keyboard className="h-4 w-4 text-accent" aria-hidden="true" />
-            <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
-              Global Shortcuts &amp; Platform Notes
+            <Keyboard className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+            <h2 className="text-xs font-medium text-ink">
+              Global shortcuts &amp; platform notes
             </h2>
           </div>
 
-          <div className="rounded-xl border border-line bg-surface p-4 space-y-3">
+          <div className="rounded-lg border border-line bg-surface p-4 space-y-3">
             <label className="block">
               <span className="text-xs font-medium text-ink">
                 Quick-capture Parking Lot shortcut
@@ -580,17 +573,15 @@ export function SettingsScreen({
       </form>
 
       {/* Distraction Guard */}
-      <section className="space-y-5 border-t border-line pt-7">
+      <section className="space-y-4 border-t border-line pt-7">
         <div className="flex items-center gap-2">
-          <Shield className="h-4 w-4 text-accent" aria-hidden="true" />
-          <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
-            Distraction Guard
-          </h2>
+          <Shield className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+          <h2 className="text-xs font-medium text-ink">Distraction guard</h2>
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {/* Blocked Apps */}
-          <div className="rounded-xl border border-line bg-surface p-4 space-y-3">
+          <div className="rounded-lg border border-line bg-surface p-4 space-y-3">
             <div>
               <h3 className="flex items-center gap-1.5 text-xs font-semibold text-ink">
                 <Monitor className="h-3.5 w-3.5 text-accent" />
@@ -655,7 +646,7 @@ export function SettingsScreen({
                       type="button"
                       onClick={() => void onDeleteBlockedItem(item.id)}
                       aria-label={`Remove ${item.value}`}
-                      className="rounded p-1 text-ink-faint hover:text-red-400"
+                      className="rounded p-1 text-ink-faint hover:text-danger"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -666,7 +657,7 @@ export function SettingsScreen({
           </div>
 
           {/* Blocked Websites */}
-          <div className="rounded-xl border border-line bg-surface p-4 space-y-3">
+          <div className="rounded-lg border border-line bg-surface p-4 space-y-3">
             <div>
               <h3 className="flex items-center gap-1.5 text-xs font-semibold text-ink">
                 <Globe className="h-3.5 w-3.5 text-accent" />
@@ -734,7 +725,7 @@ export function SettingsScreen({
                       type="button"
                       onClick={() => void onDeleteBlockedItem(item.id)}
                       aria-label={`Remove ${item.value}`}
-                      className="rounded p-1 text-ink-faint hover:text-red-400"
+                      className="rounded p-1 text-ink-faint hover:text-danger"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -747,7 +738,7 @@ export function SettingsScreen({
 
         {/* Browser Extension Pairing Card */}
         {guardInfo ? (
-          <div className="rounded-xl border border-line bg-surface p-4 space-y-3">
+          <div className="rounded-lg border border-line bg-surface p-4 space-y-3">
             <div>
               <h3 className="text-xs font-semibold text-ink">
                 Chrome &amp; Firefox extension pairing
@@ -819,10 +810,8 @@ export function SettingsScreen({
 
       {/* Data Export & Delete */}
       <section className="space-y-3 border-t border-line pt-7">
-        <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
-          Your local data
-        </h2>
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4">
+        <h2 className="text-xs font-medium text-ink">Local data</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface p-4">
           <div className="space-y-0.5">
             <p className="text-xs font-medium text-ink">
               Export or erase SQLite data
@@ -843,7 +832,7 @@ export function SettingsScreen({
             <button
               type="button"
               onClick={() => setDeleteDialogOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/35 bg-red-500/10 px-3.5 py-2 text-xs font-medium text-red-300 transition hover:bg-red-500/20"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/35 bg-red-500/10 px-3.5 py-2 text-xs font-medium text-danger transition hover:bg-red-500/20"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               Delete all data

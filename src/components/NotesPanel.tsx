@@ -70,21 +70,19 @@ export function NotesPanel({
   return (
     <aside
       aria-label="Study notes"
-      className="flex h-full min-h-[26rem] flex-col rounded-xl border border-line bg-surface"
+      className="flex h-full min-h-[26rem] flex-col rounded-lg border border-line bg-surface"
     >
-      <div className="flex items-center justify-between border-b border-line px-4 py-3">
+      <div className="flex items-center justify-between border-b border-line px-3.5 py-2.5">
         <div className="flex items-center gap-2">
-          <Bookmark className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-          <h2 className="text-xs font-semibold uppercase tracking-[0.1em] text-ink-muted">
-            Notes
-          </h2>
-          <span className="font-mono text-[11px] text-ink-faint">
-            ({notes.length})
+          <Bookmark className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+          <h2 className="text-xs font-medium text-ink">Notes</h2>
+          <span className="font-mono text-[11px] text-ink-faint tabular-nums">
+            {notes.length}
           </span>
         </div>
         {anchorBadge ? (
-          <span className="rounded bg-desk px-2 py-0.5 font-mono text-[11px] text-accent tabular-nums">
-            @ {anchorBadge}
+          <span className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-ink-muted tabular-nums">
+            {anchorBadge}
           </span>
         ) : null}
       </div>
@@ -111,10 +109,10 @@ export function NotesPanel({
                 ? `Note at ${formatCountdown(currentVideoSeconds ?? 0)}… (Ctrl+Enter)`
                 : "Write a study note… (Ctrl+Enter)"
           }
-          className="w-full resize-none rounded-lg border border-line-strong bg-desk px-3 py-2 text-xs leading-relaxed text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
+          className="w-full resize-none rounded-md border border-line-strong bg-desk px-2.5 py-2 text-xs leading-relaxed text-ink placeholder:text-ink-faint focus:border-ink-muted focus:outline-none"
         />
         {error ? (
-          <p role="alert" className="text-[11px] text-red-400">
+          <p role="alert" className="text-[11px] text-danger">
             {error}
           </p>
         ) : null}
@@ -122,7 +120,7 @@ export function NotesPanel({
           <button
             type="submit"
             disabled={saving || draft.trim().length === 0}
-            className="inline-flex items-center gap-1 rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink transition hover:bg-accent-hover disabled:opacity-35"
+            className="inline-flex items-center gap-1 rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-accent-ink transition hover:bg-accent-hover disabled:opacity-35"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             {saving ? "Saving…" : "Save note"}
@@ -183,7 +181,7 @@ export function NotesPanel({
                         type="button"
                         aria-label="Delete note"
                         onClick={() => void onDeleteNote(note.id)}
-                        className="rounded p-1 text-ink-faint hover:bg-surface-2 hover:text-red-400"
+                        className="rounded p-1 text-ink-faint hover:bg-surface-2 hover:text-danger"
                       >
                         <Trash2 className="h-3 w-3" />
                       </button>

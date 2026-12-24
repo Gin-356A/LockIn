@@ -1,6 +1,6 @@
 // Automatic signed update checker via Tauri v2 updater plugin.
 // Works seamlessly on signed GitHub Releases (Windows .exe/.msi and Ubuntu AppImage),
-// and degrades gracefully when running unsigned dev or preview builds.
+// and degrades gracefully when running unsigned dev/local builds or while offline.
 
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
@@ -16,7 +16,7 @@ export interface UpdateCheckResult {
 export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
   try {
     const update = await check();
-    if (update?.available) {
+    if (update) {
       return {
         status: "available",
         version: update.version,
@@ -30,15 +30,28 @@ export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
+    const lower = msg.toLowerCase();
     if (
-      msg.toLowerCase().includes("updater") ||
-      msg.toLowerCase().includes("plugin not found") ||
-      msg.toLowerCase().includes("pubkey")
+      lower.includes("updater") ||
+      lower.includes("plugin not found") ||
+      lower.includes("pubkey")
     ) {
       return {
         status: "unconfigured",
         message:
-          "Automatic updates activate on signed GitHub Releases (see README / release.yml).",
+          "Automatic updates activate on signed GitHub Releases (Ubuntu AppImage & Windows installers).",
+      };
+    }
+    if (
+      lower.includes("dns") ||
+      lower.includes("network") ||
+      lower.includes("failed to send request") ||
+      lower.includes("connection") ||
+      lower.includes("timed out")
+    ) {
+      return {
+        status: "error",
+        message: "Offline — connect to the internet to check for updates.",
       };
     }
     return {

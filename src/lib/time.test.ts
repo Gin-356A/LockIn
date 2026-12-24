@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   formatCountdown,
   formatHumanDuration,
+  formatRoundDuration,
+  formatRoundTimestamp,
   formatStudyHours,
   phaseLabel,
   progressPercent,
@@ -34,5 +36,24 @@ describe("time helpers", () => {
     expect(progressPercent(750, 1500)).toBe(50);
     expect(progressPercent(2000, 1500)).toBe(100);
     expect(progressPercent(10, 0)).toBe(0);
+  });
+
+  it("formats round timestamps and actual-vs-planned durations cleanly", () => {
+    const todayDate = new Date(2026, 11, 24, 14, 30, 0);
+    const yesterdayDate = new Date(2026, 11, 23, 9, 15, 0);
+    const earlierDate = new Date(2026, 11, 18, 19, 0, 0);
+
+    expect(formatRoundTimestamp(todayDate.getTime(), "2026-12-24")).toMatch(
+      /^Today, /
+    );
+    expect(formatRoundTimestamp(yesterdayDate.getTime(), "2026-12-24")).toMatch(
+      /^Yesterday, /
+    );
+    expect(formatRoundTimestamp(earlierDate.getTime(), "2026-12-24")).not.toMatch(
+      /^(Today|Yesterday), /
+    );
+
+    expect(formatRoundDuration(1500, 1500, "completed")).toBe("25m");
+    expect(formatRoundDuration(480, 1500, "quit_early")).toBe("8m / 25m");
   });
 });

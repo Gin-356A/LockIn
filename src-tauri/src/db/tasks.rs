@@ -3,6 +3,7 @@ use rusqlite::{params, OptionalExtension, Row};
 use uuid::Uuid;
 
 use super::models::{CreateTaskInput, Task, UpdateTaskInput};
+use super::plans::validate_deadline;
 use super::{Database, DbError};
 
 pub const MAX_DAILY_FOCUS_TASKS: i64 = 3;
@@ -18,6 +19,7 @@ fn row_to_task(row: &Row<'_>) -> rusqlite::Result<Task> {
         first_step: row.get("first_step")?,
         status: row.get("status")?,
         focus_date: row.get("focus_date")?,
+        deadline: row.get("deadline")?,
         rollover_offered_on: row.get("rollover_offered_on")?,
         resource_type: row.get("resource_type")?,
         pdf_path: row.get("pdf_path")?,
@@ -106,19 +108,21 @@ impl Database {
         } else {
             None
         };
+        let deadline = validate_deadline(input.deadline.as_deref())?;
         let resource_type = input.resource_type.unwrap_or_else(|| "none".to_string());
 
         self.with_conn(|conn| {
             conn.execute(
                 "INSERT INTO tasks (
-                    id, title, first_step, status, focus_date, resource_type,
+                    id, title, first_step, status, focus_date, deadline, resource_type,
                     pdf_path, youtube_url, created_at, updated_at
-                ) VALUES (?1, ?2, ?3, 'todo', ?4, ?5, ?6, ?7, ?8, ?9)",
+                ) VALUES (?1, ?2, ?3, 'todo', ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     id,
                     title,
                     first_step,
                     focus_date,
+                    deadline,
                     resource_type,
                     input.pdf_path,
                     input.youtube_url,
@@ -134,18 +138,20 @@ impl Database {
 
     pub fn update_task(&self, input: UpdateTaskInput) -> Result<Task, DbError> {
         let (title, first_step) = validate_task_fields(&input.title, &input.first_step)?;
+        let deadline = validate_deadline(input.deadline.as_deref())?;
         let now = Utc::now().timestamp_millis();
         let resource_type = input.resource_type.unwrap_or_else(|| "none".to_string());
 
         self.with_conn(|conn| {
             let affected = conn.execute(
                 "UPDATE tasks
-                 SET title = ?1, first_step = ?2, resource_type = ?3,
-                     pdf_path = ?4, youtube_url = ?5, updated_at = ?6
-                 WHERE id = ?7",
+                 SET title = ?1, first_step = ?2, deadline = ?3, resource_type = ?4,
+                     pdf_path = ?5, youtube_url = ?6, updated_at = ?7
+                 WHERE id = ?8",
                 params![
                     title,
                     first_step,
+                    deadline,
                     resource_type,
                     input.pdf_path,
                     input.youtube_url,
@@ -469,6 +475,7 @@ mod tests {
             title: title.to_string(),
             first_step: "Open notebook and write the heading".to_string(),
             focus_today: Some(focus_today),
+            deadline: None,
             resource_type: None,
             pdf_path: None,
             youtube_url: None,
@@ -486,6 +493,7 @@ mod tests {
                 title: "   ".into(),
                 first_step: "Step 1".into(),
                 focus_today: Some(false),
+                deadline: None,
                 resource_type: None,
                 pdf_path: None,
                 youtube_url: None,
@@ -499,6 +507,7 @@ mod tests {
                 title: "Read chapter 3".into(),
                 first_step: "".into(),
                 focus_today: Some(false),
+                deadline: None,
                 resource_type: None,
                 pdf_path: None,
                 youtube_url: None,
@@ -517,12 +526,42 @@ mod tests {
                 id: created.id.clone(),
                 title: "Read chapter 4".into(),
                 first_step: "Open PDF to page 40".into(),
+                deadline: Some("2027-01-05".into()),
                 resource_type: None,
                 pdf_path: None,
                 youtube_url: None,
             })
             .unwrap();
         assert_eq!(updated.title, "Read chapter 4");
+        assert_eq!(updated.deadline.as_deref(), Some("2027-01-05"));
+
+        // Clear deadline & reject invalid date format
+        let cleared = db
+            .update_task(UpdateTaskInput {
+                id: created.id.clone(),
+                title: "Read chapter 4".into(),
+                first_step: "Open PDF to page 40".into(),
+                deadline: Some("  ".into()),
+                resource_type: None,
+                pdf_path: None,
+                youtube_url: None,
+            })
+            .unwrap();
+        assert_eq!(cleared.deadline, None);
+
+        let bad_date = db.create_task(
+            CreateTaskInput {
+                title: "Bad date task".into(),
+                first_step: "Open book".into(),
+                focus_today: Some(false),
+                deadline: Some("22-12-2026".into()),
+                resource_type: None,
+                pdf_path: None,
+                youtube_url: None,
+            },
+            today,
+        );
+        assert!(bad_date.is_err());
 
         let done = db.toggle_task_complete(&created.id).unwrap();
         assert_eq!(done.status, "done");

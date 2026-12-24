@@ -144,9 +144,7 @@ export function TimerSettingsModal({
 
         <div className="space-y-3 border-t border-line pt-4">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-[0.1em] text-ink-muted">
-              Chime tone
-            </span>
+            <span className="text-xs font-medium text-ink">Chime tone</span>
             <button
               type="button"
               onClick={() => setSoundEnabled((prev) => !prev)}
@@ -226,7 +224,7 @@ export function TimerSettingsModal({
         </div>
 
         {error ? (
-          <p role="alert" className="text-xs text-red-400">
+          <p role="alert" className="text-xs text-danger">
             {error}
           </p>
         ) : null}

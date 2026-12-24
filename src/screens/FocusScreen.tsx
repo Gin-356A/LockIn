@@ -1,7 +1,12 @@
+import { useState } from "react";
 import {
   CheckCircle2,
+  Eye,
+  EyeOff,
   FileText,
   NotebookPen,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pause,
   Play,
   SlidersHorizontal,
@@ -44,6 +49,10 @@ interface FocusScreenProps {
   unreviewedParkingCount: number;
   onGoToToday: () => void;
   onOpenStudyTask: (taskId: string) => void;
+  chromeAutoHidden: boolean;
+  onToggleChromePin: () => void;
+  hideRunningTimer: boolean;
+  onToggleHideTimer: () => void;
 }
 
 const PHASES: TimerPhase[] = ["work", "short_break", "long_break"];
@@ -69,11 +78,19 @@ export function FocusScreen({
   unreviewedParkingCount,
   onGoToToday,
   onOpenStudyTask,
+  chromeAutoHidden,
+  onToggleChromePin,
+  hideRunningTimer,
+  onToggleHideTimer,
 }: FocusScreenProps) {
+  const [peekingTimer, setPeekingTimer] = useState(false);
+
   const isIdle = timer.status === "idle";
   const isRunning = timer.status === "running";
   const isPaused = timer.status === "paused";
   const isActive = !isIdle;
+  const isRunningWork = isRunning && timer.phase === "work";
+  const timerDigitsHidden = isRunningWork && hideRunningTimer && !peekingTimer;
 
   const activeTaskId = timer.taskId ?? selectedTaskId;
   const currentTask = tasks.find((t) => t.id === activeTaskId) ?? null;
@@ -125,7 +142,7 @@ export function FocusScreen({
         {currentTask ? (
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink-faint">
+              <span className="text-xs font-medium text-ink-faint">
                 Working on
               </span>
               <div className="flex items-center gap-2">
@@ -168,24 +185,18 @@ export function FocusScreen({
               </div>
             </div>
 
-            <h1
-              className="text-2xl font-normal tracking-[-0.015em] text-ink"
-              style={{ fontFamily: "var(--font-serif-display)" }}
-            >
+            <h1 className="text-lg font-semibold tracking-[-0.02em] text-ink">
               {currentTask.title}
             </h1>
             <p className="text-xs leading-relaxed text-ink-muted">
-              <span className="text-accent">First step →</span>{" "}
+              <span className="text-ink-faint">First step →</span>{" "}
               {currentTask.firstStep}
             </p>
           </div>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h1
-                className="text-xl font-normal text-ink"
-                style={{ fontFamily: "var(--font-serif-display)" }}
-              >
+              <h1 className="text-lg font-semibold tracking-[-0.02em] text-ink">
                 No task selected
               </h1>
               <p className="mt-1 text-xs text-ink-muted">
@@ -196,7 +207,7 @@ export function FocusScreen({
             <button
               type="button"
               onClick={onGoToToday}
-              className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-hover"
+              className="rounded-md bg-accent px-3.5 py-1.5 text-xs font-medium text-accent-ink transition hover:bg-accent-hover"
             >
               Go to Today
             </button>
@@ -206,39 +217,95 @@ export function FocusScreen({
 
       {/* Tactile minimalist dial */}
       <section className="flex flex-col items-center py-2 text-center">
-        {/* Phase selector row */}
-        <div className="flex items-center gap-1 rounded-lg border border-line bg-surface p-1">
-          {PHASES.map((phase) => {
-            const active = timer.phase === phase;
-            return (
-              <button
-                key={phase}
-                type="button"
-                disabled={!isIdle}
-                onClick={() => onChangePhase(phase)}
-                className={`rounded-md px-3 py-1 text-xs font-medium transition ${
-                  active
-                    ? "bg-surface-2 text-ink"
-                    : "text-ink-faint hover:text-ink-muted disabled:opacity-40"
-                }`}
-              >
-                {phaseLabel(phase)}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={onOpenTimerSettings}
-            title="Timer & sound settings"
-            aria-label="Timer & sound settings"
-            className="ml-0.5 rounded-md p-1.5 text-ink-muted transition hover:bg-surface-2 hover:text-ink"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        </div>
+        {/* Phase selector row (tucks away during running work for calm focus) */}
+        {!isRunningWork ? (
+          <div className="flex items-center gap-1 rounded-lg border border-line bg-surface p-1">
+            {PHASES.map((phase) => {
+              const active = timer.phase === phase;
+              return (
+                <button
+                  key={phase}
+                  type="button"
+                  disabled={!isIdle}
+                  onClick={() => onChangePhase(phase)}
+                  className={`rounded-md px-3 py-1 text-xs font-medium transition ${
+                    active
+                      ? "bg-surface-2 text-ink"
+                      : "text-ink-faint hover:text-ink-muted disabled:opacity-40"
+                  }`}
+                >
+                  {phaseLabel(phase)}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={onOpenTimerSettings}
+              title="Timer & sound settings"
+              aria-label="Timer & sound settings"
+              className="ml-0.5 rounded-md p-1.5 text-ink-muted transition hover:bg-surface-2 hover:text-ink"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 opacity-45 transition hover:opacity-100 focus-within:opacity-100">
+            <button
+              type="button"
+              onClick={onToggleHideTimer}
+              title={
+                hideRunningTimer
+                  ? "Show live countdown (T)"
+                  : "Hide live countdown (T)"
+              }
+              className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1 text-[11px] text-ink-muted transition hover:border-line-strong hover:text-ink"
+            >
+              {hideRunningTimer ? (
+                <>
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  Show timer
+                </>
+              ) : (
+                <>
+                  <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                  Hide timer
+                </>
+              )}
+              <kbd className="font-mono text-[10px] text-ink-faint">T</kbd>
+            </button>
+            <button
+              type="button"
+              onClick={onToggleChromePin}
+              title={
+                chromeAutoHidden
+                  ? "Pin sidebar (Ctrl+\\)"
+                  : "Auto-hide sidebar (Ctrl+\\)"
+              }
+              className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1 text-[11px] text-ink-muted transition hover:border-line-strong hover:text-ink"
+            >
+              {chromeAutoHidden ? (
+                <>
+                  <PanelLeftOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                  Pin sidebar
+                </>
+              ) : (
+                <>
+                  <PanelLeftClose className="h-3.5 w-3.5" aria-hidden="true" />
+                  Hide sidebar
+                </>
+              )}
+            </button>
+          </div>
+        )}
 
-        {/* Hairline analog progress ring + serene timer digits */}
-        <div className="relative mt-7 flex h-64 w-64 items-center justify-center">
+        {/* Hairline analog progress ring + serene timer digits (or calm hidden-timer focus state) */}
+        <div
+          onMouseEnter={() => {
+            if (isRunningWork && hideRunningTimer) setPeekingTimer(true);
+          }}
+          onMouseLeave={() => setPeekingTimer(false)}
+          className="relative mt-7 flex h-64 w-64 items-center justify-center"
+        >
           <svg
             viewBox="0 0 264 264"
             className="absolute inset-0 h-full w-full -rotate-90"
@@ -252,34 +319,54 @@ export function FocusScreen({
               stroke="var(--color-line)"
               strokeWidth="2"
             />
-            <circle
-              cx="132"
-              cy="132"
-              r={radius}
-              fill="none"
-              stroke={timer.phase === "work" ? "var(--color-accent)" : "var(--color-sage)"}
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeDasharray={circumference}
-              strokeDashoffset={dashOffset}
-              className="transition-[stroke-dashoffset] duration-300"
-            />
+            {!timerDigitsHidden ? (
+              <circle
+                cx="132"
+                cy="132"
+                r={radius}
+                fill="none"
+                stroke={
+                  timer.phase === "work"
+                    ? "var(--color-accent)"
+                    : "var(--color-sage)"
+                }
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeDasharray={circumference}
+                strokeDashoffset={dashOffset}
+                className="transition-[stroke-dashoffset] duration-300"
+              />
+            ) : null}
           </svg>
 
           <div className="relative flex flex-col items-center">
-            <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-faint">
+            <span className="font-mono text-[11px] text-ink-faint tabular-nums">
               Round {timer.roundNumber} / {timer.roundsBeforeLongBreak}
             </span>
-            <div
-              aria-live="off"
-              className="mt-1 font-mono text-6xl font-medium tracking-[-0.03em] text-ink tabular-nums"
-            >
-              {formatCountdown(timer.remainingSeconds)}
-            </div>
-            <span className="mt-2 font-mono text-[11px] text-ink-faint">
-              {settings.workMinutes} · {settings.shortBreakMinutes} ·{" "}
-              {settings.longBreakMinutes} min
-            </span>
+            {timerDigitsHidden ? (
+              <div className="mt-3 flex flex-col items-center gap-2">
+                <span className="inline-flex items-center gap-2 text-base font-medium tracking-[-0.015em] text-ink">
+                  <span className="h-2 w-2 rounded-full bg-sage" />
+                  In focus
+                </span>
+                <span className="text-[11px] text-ink-faint">
+                  Hover or press T to peek
+                </span>
+              </div>
+            ) : (
+              <>
+                <div
+                  aria-live="off"
+                  className="mt-1 font-mono text-6xl font-medium tracking-[-0.03em] text-ink tabular-nums"
+                >
+                  {formatCountdown(timer.remainingSeconds)}
+                </div>
+                <span className="mt-2 font-mono text-[11px] text-ink-faint">
+                  {settings.workMinutes} · {settings.shortBreakMinutes} ·{" "}
+                  {settings.longBreakMinutes} min
+                </span>
+              </>
+            )}
           </div>
         </div>
 
@@ -354,15 +441,15 @@ export function FocusScreen({
         </div>
       </section>
 
-      {/* Quiet session log */}
-      {recentSessions.length > 0 ? (
+      {/* Quiet session log (hidden while actively focusing to remove clutter) */}
+      {recentSessions.length > 0 && !isRunningWork ? (
         <section
           aria-labelledby="recent-sessions-heading"
           className="border-t border-line pt-6"
         >
           <h2
             id="recent-sessions-heading"
-            className="mb-3 text-xs font-semibold uppercase tracking-[0.12em] text-ink-faint"
+            className="mb-2.5 text-xs font-medium text-ink-muted"
           >
             Recent log
           </h2>

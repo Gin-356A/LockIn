@@ -41,42 +41,42 @@ export function TimerBar({
   };
 
   return (
-    <div className="rounded-xl border border-line bg-surface px-4 py-2.5">
+    <div className="rounded-lg border border-line bg-surface/95 px-3.5 py-2 backdrop-blur-md">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span
               className={`inline-block h-1.5 w-1.5 rounded-full ${
                 isRunning
-                  ? "bg-accent"
+                  ? "bg-sage"
                   : isPaused
                     ? "bg-ink-muted"
                     : "bg-line-strong"
               }`}
             />
-            <p className="truncate text-sm font-medium text-ink">
+            <p className="truncate text-xs font-medium text-ink">
               {task.title}
             </p>
           </div>
           <p className="truncate text-[11px] text-ink-faint">
-            First step → {task.firstStep}
+            {task.firstStep}
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <span className="font-mono text-[11px] text-ink-faint">
             {phaseLabel(timer.phase)} · R{timer.roundNumber}/
             {timer.roundsBeforeLongBreak}
           </span>
 
-          <span className="font-mono text-lg font-medium text-ink tabular-nums">
+          <span className="font-mono text-base font-medium text-ink tabular-nums">
             {formatCountdown(timer.remainingSeconds)}
           </span>
 
           <button
             type="button"
             onClick={handlePrimary}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink transition hover:bg-accent-hover active:translate-y-px"
+            className="inline-flex items-center gap-1.5 rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-accent-ink transition hover:bg-accent-hover active:translate-y-px"
           >
             {isRunning ? (
               <>
@@ -111,7 +111,7 @@ export function TimerBar({
               aria-label="Park a distracting thought"
               className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-ink-muted transition hover:border-line-strong hover:text-ink"
             >
-              <NotebookPen className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+              <NotebookPen className="h-3 w-3 text-ink-muted" aria-hidden="true" />
               Park
             </button>
           ) : null}
@@ -128,9 +128,9 @@ export function TimerBar({
         </div>
       </div>
 
-      <div className="mt-2 h-0.5 overflow-hidden rounded-full bg-line">
+      <div className="mt-2 h-px overflow-hidden bg-line">
         <div
-          className="h-full bg-accent transition-[width] duration-300"
+          className="h-full bg-ink transition-[width] duration-300"
           style={{ width: `${pct}%` }}
         />
       </div>

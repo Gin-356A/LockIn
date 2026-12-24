@@ -47,6 +47,43 @@ export function describePlanPace(
   return `${daysLeft} days left · ~1 topic every ${everyDays} days`;
 }
 
+export type DeadlineTone = "overdue" | "today" | "soon" | "upcoming";
+
+export interface DeadlineInfo {
+  label: string;
+  tone: DeadlineTone;
+  daysLeft: number;
+}
+
+export function describeDeadline(
+  deadlineIso: string,
+  todayIso: string
+): DeadlineInfo {
+  const daysLeft = daysBetweenIso(todayIso, deadlineIso);
+  if (daysLeft < 0) {
+    const overdueDays = Math.abs(daysLeft);
+    return {
+      label: `${overdueDays}d overdue`,
+      tone: "overdue",
+      daysLeft,
+    };
+  }
+  if (daysLeft === 0) {
+    return { label: "Due today", tone: "today", daysLeft };
+  }
+  if (daysLeft === 1) {
+    return { label: "Due tomorrow", tone: "soon", daysLeft };
+  }
+  if (daysLeft <= 7) {
+    return { label: `Due in ${daysLeft}d`, tone: "soon", daysLeft };
+  }
+  return {
+    label: `Due ${formatShortDate(deadlineIso)}`,
+    tone: "upcoming",
+    daysLeft,
+  };
+}
+
 export function buildMonthGrid(year: number, monthIndex: number): (string | null)[] {
   const firstDayOfWeek = new Date(year, monthIndex, 1).getDay(); // 0=Sun
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();

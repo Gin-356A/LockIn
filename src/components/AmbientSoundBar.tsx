@@ -15,17 +15,20 @@ export function AmbientSoundBar({
   onVolumeChange,
 }: AmbientSoundBarProps) {
   return (
-    <div className="rounded-lg border border-line bg-surface px-2.5 py-2.5 space-y-2">
-      <div className="flex items-center justify-between">
+    <div className="space-y-2 px-1">
+      <div className="flex items-center justify-between px-1">
         <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-ink-muted">
           <Headphones
-            className={`h-3.5 w-3.5 ${track !== "off" ? "text-accent" : "text-ink-faint"}`}
+            className={`h-3.5 w-3.5 ${track !== "off" ? "text-ink" : "text-ink-faint"}`}
             aria-hidden="true"
           />
           Study audio
         </span>
         {track !== "off" ? (
-          <span className="font-mono text-[10px] text-accent">playing</span>
+          <span className="inline-flex items-center gap-1 text-[10px] text-ink-muted">
+            <span className="h-1.5 w-1.5 rounded-full bg-sage" />
+            On
+          </span>
         ) : null}
       </div>
 
@@ -40,8 +43,8 @@ export function AmbientSoundBar({
               title={opt.subtitle}
               className={`rounded-md px-2 py-1 text-left text-[11px] font-medium transition ${
                 active
-                  ? "bg-accent/15 text-accent"
-                  : "bg-desk text-ink-faint hover:text-ink-muted"
+                  ? "bg-surface-2 text-ink ring-1 ring-line-strong"
+                  : "text-ink-faint hover:bg-surface hover:text-ink-muted"
               }`}
             >
               {opt.label}
@@ -51,7 +54,7 @@ export function AmbientSoundBar({
       </div>
 
       {track !== "off" ? (
-        <label className="flex items-center gap-2 pt-0.5">
+        <label className="flex items-center gap-2 px-1 pt-0.5">
           <Volume2 className="h-3 w-3 shrink-0 text-ink-faint" aria-hidden="true" />
           <input
             type="range"
@@ -63,7 +66,7 @@ export function AmbientSoundBar({
             onChange={(e) => onVolumeChange(Number(e.target.value))}
             className="w-full"
           />
-          <span className="w-7 text-right font-mono text-[10px] text-ink-faint tabular-nums">
+          <span className="w-7 text-right font-mono text-[10px] text-ink-muted tabular-nums">
             {volume}%
           </span>
         </label>

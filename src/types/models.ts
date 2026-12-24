@@ -13,6 +13,7 @@ export interface Task {
   firstStep: string;
   status: TaskStatus;
   focusDate: string | null;
+  deadline: string | null;
   rolloverOfferedOn: string | null;
   resourceType: ResourceType;
   pdfPath: string | null;
@@ -32,6 +33,7 @@ export interface CreateTaskInput {
   title: string;
   firstStep: string;
   focusToday?: boolean;
+  deadline?: string | null;
   resourceType?: ResourceType;
   pdfPath?: string | null;
   youtubeUrl?: string | null;
@@ -41,6 +43,7 @@ export interface UpdateTaskInput {
   id: string;
   title: string;
   firstStep: string;
+  deadline?: string | null;
   resourceType?: ResourceType;
   pdfPath?: string | null;
   youtubeUrl?: string | null;
@@ -141,6 +144,20 @@ export interface DayFocusSummary {
   completedSessions: number;
 }
 
+export interface StudyRoundLogItem {
+  id: string;
+  taskId: string;
+  taskTitle: string;
+  mode: string;
+  roundNumber: number;
+  plannedSeconds: number;
+  actualSeconds: number;
+  startedAt: number;
+  endedAt: number | null;
+  status: "completed" | "quit_early";
+  quitReason: string | null;
+}
+
 export interface DailyReviewStats {
   todayDate: string;
   totalLifetimeFocusSeconds: number;
@@ -150,6 +167,7 @@ export interface DailyReviewStats {
   todayEarlyQuits: number;
   todayQuitReasons: QuitReasonCount[];
   last7Days: DayFocusSummary[];
+  recentRounds: StudyRoundLogItem[];
 }
 
 export type BlockedKind = "app" | "website";
@@ -188,6 +206,7 @@ export interface StudyTopic {
   id: string;
   planId: string;
   title: string;
+  deadline: string | null;
   position: number;
   completed: boolean;
   completedAt: number | null;

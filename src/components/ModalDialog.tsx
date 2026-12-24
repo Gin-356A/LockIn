@@ -58,14 +58,14 @@ export function ModalDialog({
         string,
         string
       >)}
-      className="m-auto w-[min(92vw,31rem)] rounded-xl border border-line-strong bg-surface p-0 text-ink shadow-[0_24px_60px_-15px_rgba(0,0,0,0.7)]"
+      className="m-auto w-[min(92vw,30rem)] rounded-lg border border-line-strong bg-surface p-0 text-ink shadow-[0_24px_64px_-12px_rgba(0,0,0,0.75)]"
     >
-      <div className="p-6">
-        <div className="flex items-start justify-between gap-4 border-b border-line pb-4">
+      <div className="p-5">
+        <div className="flex items-start justify-between gap-4 border-b border-line pb-3.5">
           <div>
             <h1
               id={titleId}
-              className="text-base font-semibold tracking-[-0.01em] text-ink"
+              className="text-[15px] font-semibold tracking-[-0.015em] text-ink"
             >
               {title}
             </h1>
@@ -80,13 +80,13 @@ export function ModalDialog({
               type="button"
               onClick={onClose}
               aria-label="Close dialog"
-              className="rounded-md p-1 text-ink-muted transition hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="rounded-md p-1 text-ink-muted transition hover:bg-surface-2 hover:text-ink"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           ) : null}
         </div>
-        <div className="mt-5">{children}</div>
+        <div className="mt-4">{children}</div>
       </div>
     </dialog>
   );

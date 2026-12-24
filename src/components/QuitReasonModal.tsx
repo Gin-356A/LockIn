@@ -109,7 +109,7 @@ export function QuitReasonModal({
         ) : null}
 
         {error ? (
-          <p role="alert" className="text-xs text-red-400">
+          <p role="alert" className="text-xs text-danger">
             {error}
           </p>
         ) : null}
@@ -126,7 +126,7 @@ export function QuitReasonModal({
           <button
             type="submit"
             disabled={saving}
-            className="rounded-lg bg-ink px-4 py-2 text-xs font-semibold text-desk transition hover:bg-white disabled:opacity-50"
+            className="rounded-md bg-accent px-3.5 py-1.5 text-xs font-medium text-accent-ink transition hover:bg-accent-hover disabled:opacity-50"
           >
             {saving ? "Stopping…" : "Stop session"}
           </button>

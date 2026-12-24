@@ -546,6 +546,7 @@ pub fn convert_parking_lot_to_task(
                 title: item.content,
                 first_step,
                 focus_today: Some(false),
+                deadline: None,
                 resource_type: None,
                 pdf_path: None,
                 youtube_url: None,
@@ -805,6 +806,18 @@ pub fn toggle_study_topic(
     state
         .db
         .toggle_study_topic(&topic_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn set_study_topic_deadline(
+    state: State<'_, AppState>,
+    topic_id: String,
+    deadline: Option<String>,
+) -> Result<StudyTopic, String> {
+    state
+        .db
+        .set_study_topic_deadline(&topic_id, deadline.as_deref())
         .map_err(|e| e.to_string())
 }
 

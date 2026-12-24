@@ -221,6 +221,8 @@ export const api = {
     invoke<StudyPlanWithTopics>("add_study_topics", { planId, titles }),
   toggleStudyTopic: (topicId: string) =>
     invoke<StudyTopic>("toggle_study_topic", { topicId }),
+  setStudyTopicDeadline: (topicId: string, deadline: string | null) =>
+    invoke<StudyTopic>("set_study_topic_deadline", { topicId, deadline }),
   deleteStudyTopic: (topicId: string) =>
     invoke<void>("delete_study_topic", { topicId }),
   sendTopicToToday: (topicId: string, firstStep: string) =>

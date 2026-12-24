@@ -119,6 +119,16 @@ Migration {
 
         CREATE INDEX IF NOT EXISTS idx_study_topics_plan ON study_topics(plan_id, position);
     "#,
+},
+Migration {
+    version: 3,
+    sql: r#"
+        ALTER TABLE tasks ADD COLUMN deadline TEXT;
+        ALTER TABLE study_topics ADD COLUMN deadline TEXT;
+
+        CREATE INDEX IF NOT EXISTS idx_tasks_deadline ON tasks(deadline);
+        CREATE INDEX IF NOT EXISTS idx_study_topics_deadline ON study_topics(deadline);
+    "#,
 }];
 
 pub fn run_migrations(conn: &mut Connection) -> Result<i64, DbError> {

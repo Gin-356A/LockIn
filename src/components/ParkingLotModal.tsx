@@ -69,7 +69,7 @@ export function ParkingLotModal({
             className="w-full rounded-lg border border-line-strong bg-desk px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
           />
           {error ? (
-            <p role="alert" className="mt-1.5 text-xs text-red-400">
+            <p role="alert" className="mt-1.5 text-xs text-danger">
               {error}
             </p>
           ) : null}
