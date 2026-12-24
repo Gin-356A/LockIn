@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   BarChart3,
   BookOpen,
   CalendarDays,
   CheckSquare,
   Download,
+  Maximize2,
+  Minimize2,
   NotebookPen,
   PanelLeftClose,
   PanelLeftOpen,
@@ -178,8 +181,36 @@ export function App() {
   const [sidebarHovered, setSidebarHovered] = useState(false);
   const [sidebarFocused, setSidebarFocused] = useState(false);
   const [hideRunningTimer, setHideRunningTimer] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const sidebarLeaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevTimerStatusRef = useRef<TimerSnapshot["status"]>(timer.status);
+
+  const handleToggleFullscreen = useCallback(async () => {
+    if (inTauri) {
+      try {
+        const win = getCurrentWindow();
+        const current = await win.isFullscreen();
+        await win.setFullscreen(!current);
+        setIsFullscreen(!current);
+      } catch {
+        // Fallback to maximize toggle if compositor refuses fullscreen
+        try {
+          await getCurrentWindow().toggleMaximize();
+        } catch {
+          // Ignore
+        }
+      }
+      return;
+    }
+
+    if (document.fullscreenElement) {
+      await document.exitFullscreen().catch(() => {});
+      setIsFullscreen(false);
+    } else {
+      await document.documentElement.requestFullscreen().catch(() => {});
+      setIsFullscreen(true);
+    }
+  }, [inTauri]);
 
   const activeStudyTaskId = timer.taskId ?? selectedTaskId;
   const activeStudyTask =
@@ -585,6 +616,12 @@ export function App() {
         return;
       }
 
+      if (event.key === "F11") {
+        event.preventDefault();
+        void handleToggleFullscreen();
+        return;
+      }
+
       const target = event.target as HTMLElement | null;
       const inEditable =
         target &&
@@ -666,6 +703,7 @@ export function App() {
     handlePause,
     handleResume,
     handleToggleChromePin,
+    handleToggleFullscreen,
   ]);
 
   const todayFocusCount = tasks.filter(
@@ -1099,6 +1137,23 @@ export function App() {
               ) : null}
               <button
                 type="button"
+                onClick={() => void handleToggleFullscreen()}
+                title={
+                  isFullscreen ? "Exit fullscreen (F11)" : "Fullscreen (F11)"
+                }
+                aria-label={
+                  isFullscreen ? "Exit fullscreen" : "Enter fullscreen"
+                }
+                className="rounded p-1 text-ink-faint transition hover:bg-surface-2 hover:text-ink"
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="button"
                 onClick={handleToggleChromePin}
                 title={
                   chromeAutoHidden
@@ -1479,6 +1534,8 @@ export function App() {
               onDeleteNote={handleDeleteNote}
               chromeAutoHidden={chromeAutoHidden}
               onToggleChromePin={handleToggleChromePin}
+              isFullscreen={isFullscreen}
+              onToggleFullscreen={() => void handleToggleFullscreen()}
             />
           ) : activeStudyTask?.resourceType === "youtube" ? (
             <YouTubeStudyScreen

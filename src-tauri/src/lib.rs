@@ -191,6 +191,37 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
+            // Inside Linux AppImages, linuxdeploy overrides GSETTINGS_SCHEMA_DIR so GTK3 on Wayland
+            // can't read GNOME's wm button-layout and falls back to close-only ("menu:close").
+            // Restore the host's GNOME button-layout (or ":minimize,maximize,close") so maximize works.
+            #[cfg(target_os = "linux")]
+            {
+                use gtk::prelude::GtkSettingsExt;
+                if let Some(gtk_settings) = gtk::Settings::default() {
+                    let current = gtk_settings
+                        .gtk_decoration_layout()
+                        .map(|s| s.to_string())
+                        .unwrap_or_default();
+                    if !current.contains("maximize") {
+                        let host_layout = std::process::Command::new("gsettings")
+                            .env_remove("GSETTINGS_SCHEMA_DIR")
+                            .args(["get", "org.gnome.desktop.wm.preferences", "button-layout"])
+                            .output()
+                            .ok()
+                            .filter(|o| o.status.success())
+                            .map(|o| {
+                                String::from_utf8_lossy(&o.stdout)
+                                    .trim()
+                                    .trim_matches('\'')
+                                    .to_string()
+                            })
+                            .filter(|s| s.contains("maximize"))
+                            .unwrap_or_else(|| ":minimize,maximize,close".to_string());
+                        gtk_settings.set_gtk_decoration_layout(Some(&host_layout));
+                    }
+                }
+            }
+
             // Enable signed in-app updater whenever release updater config (pubkey + endpoints) is present.
             if app.config().plugins.0.contains_key("updater") {
                 app.handle()

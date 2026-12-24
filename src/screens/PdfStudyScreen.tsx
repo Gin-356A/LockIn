@@ -8,6 +8,8 @@ import {
   FileText,
   FolderOpen,
   Lock,
+  Maximize2,
+  Minimize2,
   Moon,
   NotebookPen,
   Pin,
@@ -52,6 +54,8 @@ interface PdfStudyScreenProps {
   onDeleteNote: (id: string) => Promise<void>;
   chromeAutoHidden: boolean;
   onToggleChromePin: () => void;
+  isFullscreen: boolean;
+  onToggleFullscreen: () => void;
 }
 
 type PdfLoadError =
@@ -76,6 +80,8 @@ export function PdfStudyScreen({
   onDeleteNote,
   chromeAutoHidden,
   onToggleChromePin,
+  isFullscreen,
+  onToggleFullscreen,
 }: PdfStudyScreenProps) {
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [numPages, setNumPages] = useState(0);
@@ -624,6 +630,20 @@ export function PdfStudyScreen({
               <span>Notes ({notes.length})</span>
             </button>
           ) : null}
+
+          <button
+            type="button"
+            onClick={onToggleFullscreen}
+            title={isFullscreen ? "Exit fullscreen (F11)" : "Fullscreen (F11)"}
+            aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+            className="rounded-md p-1.5 text-ink-muted transition hover:bg-surface-2 hover:text-ink"
+          >
+            {isFullscreen ? (
+              <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
 
           <button
             type="button"

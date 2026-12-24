@@ -2114,9 +2114,10 @@ dependencies = [
 
 [[package]]
 name = "lockin"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "chrono",
+ "gtk",
  "rusqlite",
  "serde",
  "serde_json",
