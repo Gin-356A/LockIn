@@ -11,7 +11,7 @@ use crate::db::models::{
     StudyTopic, Task, TimerSettings, UpdateNoteInput, UpdateStudyPlanInput, UpdateTaskInput,
 };
 use crate::db::tasks::today_date_string;
-use crate::timer::{TickOutcome, TimerPhase, TimerSnapshot};
+use crate::timer::{TickOutcome, TimerPhase, TimerSnapshot, TimerStatus};
 use crate::tray::update_tray_status;
 use crate::{
     emit_completion_effects, try_register_global_shortcut, AppState, ShortcutRegistrationStatus,
@@ -119,11 +119,24 @@ pub fn toggle_task_complete(state: State<'_, AppState>, id: String) -> Result<Ta
 }
 
 #[tauri::command]
-pub fn delete_task(state: State<'_, AppState>, id: String) -> Result<(), String> {
+pub fn delete_task(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
     if let Ok(mut nudge) = state.nudge.lock() {
         nudge.cancel_if_task(&id);
     }
-    state.db.delete_task(&id).map_err(|e| e.to_string())
+    state.db.delete_task(&id).map_err(|e| e.to_string())?;
+    let reset_snap = {
+        let mut timer = state.timer.lock().map_err(|_| "Timer lock poisoned")?;
+        if timer.reset_if_task(&id) {
+            Some(timer.snapshot(Utc::now().timestamp_millis()))
+        } else {
+            None
+        }
+    };
+    if let Some(snap) = reset_snap {
+        let _ = app.emit("timer:state", snap.clone());
+        update_tray_status(&app, &snap);
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -208,6 +221,9 @@ pub fn start_focus_session(
     let now_ms = Utc::now().timestamp_millis();
 
     let mut timer = state.timer.lock().map_err(|_| "Timer lock poisoned")?;
+    if timer.status() != TimerStatus::Idle {
+        return Err("A focus session is already active. Pause or stop it first.".into());
+    }
     let chosen_phase = phase.unwrap_or_else(|| timer.phase());
     let chosen_mode = mode.unwrap_or_else(|| "pomodoro".to_string());
     let planned_seconds =

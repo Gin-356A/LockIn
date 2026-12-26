@@ -319,6 +319,7 @@ impl TimerEngine {
         };
 
         self.status = TimerStatus::Idle;
+        self.task_id = None;
         self.accumulated_ms = 0;
         self.segment_start_wall_ms = None;
         self.last_tick_wall_ms = None;
@@ -328,6 +329,23 @@ impl TimerEngine {
         self.planned_seconds = self.duration_for_phase(self.phase);
 
         Ok(info)
+    }
+
+    pub fn reset_if_task(&mut self, task_id: &str) -> bool {
+        if self.task_id.as_deref() == Some(task_id) {
+            self.status = TimerStatus::Idle;
+            self.task_id = None;
+            self.session_id = None;
+            self.accumulated_ms = 0;
+            self.segment_start_wall_ms = None;
+            self.last_tick_wall_ms = None;
+            self.pending_sleep_seconds = 0;
+            self.sleep_detected_seconds = 0;
+            self.sleep_counted = None;
+            self.planned_seconds = self.duration_for_phase(self.phase);
+            return true;
+        }
+        false
     }
 
     pub fn set_idle_phase(&mut self, phase: TimerPhase) -> Result<(), String> {
@@ -344,7 +362,7 @@ impl TimerEngine {
         let completed_phase = self.phase;
         let completed_mode = self.mode.clone();
         let session_id = self.session_id.take().unwrap_or_default();
-        let task_id = self.task_id.clone().unwrap_or_default();
+        let task_id = self.task_id.take().unwrap_or_default();
         let actual_seconds = self.planned_seconds;
         let sleep_detected_seconds = self.sleep_detected_seconds;
         let sleep_counted = self.sleep_counted;
@@ -599,5 +617,70 @@ mod tests {
             }
             other => panic!("Expected 5-min completion, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn stop_early_clears_task_id_so_next_task_can_start() {
+        let mut engine = TimerEngine::new(test_settings());
+        let t0 = 1_700_000_000_000;
+
+        engine
+            .start_session("task-a".into(), "sess-a".into(), TimerPhase::Work, "pomodoro".into(), 1500, t0)
+            .unwrap();
+        engine.stop_early(t0 + 10_000).unwrap();
+
+        let idle_snap = engine.snapshot(t0 + 10_000);
+        assert_eq!(idle_snap.status, TimerStatus::Idle);
+        assert_eq!(idle_snap.task_id, None);
+        assert_eq!(idle_snap.session_id, None);
+
+        // Immediately starting a different task works cleanly
+        engine
+            .start_session("task-b".into(), "sess-b".into(), TimerPhase::Work, "pomodoro".into(), 1500, t0 + 11_000)
+            .unwrap();
+        assert_eq!(engine.snapshot(t0 + 11_000).task_id.as_deref(), Some("task-b"));
+    }
+
+    #[test]
+    fn completion_clears_task_id_when_returning_to_idle() {
+        let mut engine = TimerEngine::new(test_settings());
+        let t0 = 1_700_000_000_000;
+
+        engine
+            .start_session("task-a".into(), "sess-a".into(), TimerPhase::Work, "pomodoro".into(), 10, t0)
+            .unwrap();
+        match engine.tick(t0 + 10_000) {
+            TickOutcome::Completed(info) => assert_eq!(info.task_id, "task-a"),
+            other => panic!("Expected completion, got {other:?}"),
+        }
+
+        let idle_snap = engine.snapshot(t0 + 10_000);
+        assert_eq!(idle_snap.status, TimerStatus::Idle);
+        assert_eq!(idle_snap.task_id, None);
+        assert_eq!(idle_snap.session_id, None);
+    }
+
+    #[test]
+    fn reset_if_task_stops_active_session_for_deleted_task() {
+        let mut engine = TimerEngine::new(test_settings());
+        let t0 = 1_700_000_000_000;
+
+        engine
+            .start_session("task-a".into(), "sess-a".into(), TimerPhase::Work, "pomodoro".into(), 1500, t0)
+            .unwrap();
+
+        // Deleting an unrelated task does NOT disturb the running session
+        assert!(!engine.reset_if_task("task-other"));
+        assert_eq!(engine.status(), TimerStatus::Running);
+        assert_eq!(engine.snapshot(t0).task_id.as_deref(), Some("task-a"));
+
+        // Deleting the active task cleanly resets to Idle
+        assert!(engine.reset_if_task("task-a"));
+        let snap = engine.snapshot(t0);
+        assert_eq!(snap.status, TimerStatus::Idle);
+        assert_eq!(snap.task_id, None);
+        assert_eq!(snap.session_id, None);
+        assert_eq!(snap.elapsed_seconds, 0);
+        assert_eq!(snap.remaining_seconds, 1500);
     }
 }

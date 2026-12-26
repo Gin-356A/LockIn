@@ -1,14 +1,18 @@
 {
   "name": "lockin",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:unit": "vitest run src/lib",
+    "test:ui": "vitest run src/test",
+    "test:e2e": "playwright test",
     "test:watch": "vitest",
+    "check:all": "tsc --noEmit && npm run test:unit && npm run test:ui && (cd src-tauri && cargo test) && vite build && npm run test:e2e",
     "release:bump": "node scripts/bump-version.mjs",
     "tauri": "tauri"
   },
@@ -25,11 +29,16 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.0.0",
     "@tauri-apps/cli": "^2.3.0",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "jsdom": "^31.3.0",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.3",
     "vite": "^6.2.0",
