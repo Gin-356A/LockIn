@@ -69,6 +69,7 @@ export function TodayPage() {
       deadline: value.trim() ? value.trim() : null,
       resourceType: task.resourceType,
       pdfPath: task.pdfPath,
+      pdfPaths: task.resourceType === "pdf" ? task.pdfs.map((p) => p.path) : undefined,
       youtubeUrl: task.youtubeUrl,
     });
     setEditingDeadlineTaskId(null);
@@ -166,7 +167,11 @@ export function TodayPage() {
                         <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
                       )}
                       <span>
-                        {task.resourceType === "pdf" ? "PDF" : "Video"}
+                        {task.resourceType === "pdf"
+                          ? task.pdfs.length > 1
+                            ? `${task.pdfs.length} PDFs`
+                            : "PDF"
+                          : "Video"}
                       </span>
                     </button>
                   )}
@@ -346,7 +351,11 @@ export function TodayPage() {
                             onClick={() => openTaskInStudy(task)}
                             className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[12px] text-ink-muted hover:bg-surface-hover hover:text-ink"
                           >
-                            {task.resourceType === "pdf" ? "PDF" : "YouTube"}
+                            {task.resourceType === "pdf"
+                              ? task.pdfs.length > 1
+                                ? `${task.pdfs.length} PDFs`
+                                : "PDF"
+                              : "YouTube"}
                             <ArrowUpRight
                               className="h-3 w-3"
                               aria-hidden="true"

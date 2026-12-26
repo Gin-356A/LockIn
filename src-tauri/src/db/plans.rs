@@ -14,6 +14,7 @@ fn row_to_topic(row: &Row<'_>) -> rusqlite::Result<StudyTopic> {
         id: row.get("id")?,
         plan_id: row.get("plan_id")?,
         title: row.get("title")?,
+        start_date: row.get("start_date")?,
         deadline: row.get("deadline")?,
         position: row.get("position")?,
         completed: row.get::<_, i64>("completed")? != 0,
@@ -28,15 +29,31 @@ pub(crate) fn validate_deadline(deadline: Option<&str>) -> Result<Option<String>
         return Ok(None);
     };
     NaiveDate::parse_from_str(raw, "%Y-%m-%d")
-        .map_err(|_| DbError::Validation("Deadline must be a valid YYYY-MM-DD date.".into()))?;
+        .map_err(|_| DbError::Validation("Date must be a valid YYYY-MM-DD date.".into()))?;
     Ok(Some(raw.to_string()))
+}
+
+pub(crate) fn validate_date_range(
+    start_date: Option<&str>,
+    deadline: Option<&str>,
+) -> Result<(Option<String>, Option<String>), DbError> {
+    let start = validate_deadline(start_date)?;
+    let end = validate_deadline(deadline)?;
+    if let (Some(s), Some(e)) = (&start, &end) {
+        if s > e {
+            return Err(DbError::Validation(
+                "Start date cannot be after the deadline.".into(),
+            ));
+        }
+    }
+    Ok((start, end))
 }
 
 impl Database {
     pub fn list_study_plans(&self) -> Result<Vec<StudyPlanWithTopics>, DbError> {
         self.with_conn(|conn| {
             let mut plan_stmt = conn.prepare(
-                "SELECT id, title, deadline, notes, created_at, updated_at
+                "SELECT id, title, start_date, deadline, notes, created_at, updated_at
                  FROM study_plans
                  ORDER BY
                    CASE WHEN deadline IS NULL THEN 1 ELSE 0 END,
@@ -44,19 +61,27 @@ impl Database {
                    created_at DESC",
             )?;
 
-            let plans_raw: Vec<(String, String, Option<String>, Option<String>, i64, i64)> =
-                plan_stmt
-                    .query_map([], |r| {
-                        Ok((
-                            r.get(0)?,
-                            r.get(1)?,
-                            r.get(2)?,
-                            r.get(3)?,
-                            r.get(4)?,
-                            r.get(5)?,
-                        ))
-                    })?
-                    .collect::<Result<_, _>>()?;
+            let plans_raw: Vec<(
+                String,
+                String,
+                Option<String>,
+                Option<String>,
+                Option<String>,
+                i64,
+                i64,
+            )> = plan_stmt
+                .query_map([], |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                        r.get(6)?,
+                    ))
+                })?
+                .collect::<Result<_, _>>()?;
 
             let mut topic_stmt = conn.prepare(
                 "SELECT * FROM study_topics
@@ -65,13 +90,14 @@ impl Database {
             )?;
 
             let mut out = Vec::with_capacity(plans_raw.len());
-            for (id, title, deadline, notes, created_at, updated_at) in plans_raw {
+            for (id, title, start_date, deadline, notes, created_at, updated_at) in plans_raw {
                 let topics: Vec<StudyTopic> = topic_stmt
                     .query_map(params![id], row_to_topic)?
                     .collect::<Result<_, _>>()?;
                 out.push(StudyPlanWithTopics {
                     id,
                     title,
+                    start_date,
                     deadline,
                     notes,
                     created_at,
@@ -98,7 +124,8 @@ impl Database {
         if title.is_empty() {
             return Err(DbError::Validation("Plan title is required.".into()));
         }
-        let deadline = validate_deadline(input.deadline.as_deref())?;
+        let (start_date, deadline) =
+            validate_date_range(input.start_date.as_deref(), input.deadline.as_deref())?;
         let notes = input
             .notes
             .map(|n| n.trim().to_string())
@@ -109,9 +136,9 @@ impl Database {
 
         self.with_conn(|conn| {
             conn.execute(
-                "INSERT INTO study_plans (id, title, deadline, notes, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![id, title, deadline, notes, now, now],
+                "INSERT INTO study_plans (id, title, start_date, deadline, notes, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![id, title, start_date, deadline, notes, now, now],
             )?;
             Ok(())
         })?;
@@ -138,7 +165,8 @@ impl Database {
         if title.is_empty() {
             return Err(DbError::Validation("Plan title is required.".into()));
         }
-        let deadline = validate_deadline(input.deadline.as_deref())?;
+        let (start_date, deadline) =
+            validate_date_range(input.start_date.as_deref(), input.deadline.as_deref())?;
         let notes = input
             .notes
             .map(|n| n.trim().to_string())
@@ -148,9 +176,9 @@ impl Database {
         self.with_conn(|conn| {
             let affected = conn.execute(
                 "UPDATE study_plans
-                 SET title = ?1, deadline = ?2, notes = ?3, updated_at = ?4
-                 WHERE id = ?5",
-                params![title, deadline, notes, now, input.id],
+                 SET title = ?1, start_date = ?2, deadline = ?3, notes = ?4, updated_at = ?5
+                 WHERE id = ?6",
+                params![title, start_date, deadline, notes, now, input.id],
             )?;
             if affected == 0 {
                 return Err(DbError::NotFound(format!(
@@ -250,7 +278,25 @@ impl Database {
         topic_id: &str,
         deadline: Option<&str>,
     ) -> Result<StudyTopic, DbError> {
-        let validated = validate_deadline(deadline)?;
+        let existing_start: Option<String> = self.with_conn(|conn| {
+            conn.query_row(
+                "SELECT start_date FROM study_topics WHERE id = ?1",
+                params![topic_id],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| DbError::NotFound(format!("Topic {topic_id} not found")))
+        })?;
+        self.set_study_topic_dates(topic_id, existing_start.as_deref(), deadline)
+    }
+
+    pub fn set_study_topic_dates(
+        &self,
+        topic_id: &str,
+        start_date: Option<&str>,
+        deadline: Option<&str>,
+    ) -> Result<StudyTopic, DbError> {
+        let (validated_start, validated_deadline) = validate_date_range(start_date, deadline)?;
         let now = Utc::now().timestamp_millis();
         self.with_conn(|conn| {
             let plan_id: Option<String> = conn
@@ -264,8 +310,8 @@ impl Database {
                 return Err(DbError::NotFound(format!("Topic {topic_id} not found")));
             };
             conn.execute(
-                "UPDATE study_topics SET deadline = ?1 WHERE id = ?2",
-                params![validated, topic_id],
+                "UPDATE study_topics SET start_date = ?1, deadline = ?2 WHERE id = ?3",
+                params![validated_start, validated_deadline, topic_id],
             )?;
             conn.execute(
                 "UPDATE study_plans SET updated_at = ?1 WHERE id = ?2",
@@ -328,6 +374,7 @@ impl Database {
                 deadline: effective_deadline,
                 resource_type: None,
                 pdf_path: None,
+                pdf_paths: None,
                 youtube_url: None,
             },
             today,
@@ -357,6 +404,7 @@ mod tests {
         let plan = db
             .create_study_plan(CreateStudyPlanInput {
                 title: "Operating Systems Midterm".into(),
+                start_date: Some("2026-12-26".into()),
                 deadline: Some("2027-01-15".into()),
                 notes: Some("Focus on chapters 1-5".into()),
                 initial_topics: Some(vec![
@@ -367,7 +415,29 @@ mod tests {
             })
             .unwrap();
         assert_eq!(plan.topics.len(), 3);
+        assert_eq!(plan.start_date.as_deref(), Some("2026-12-26"));
         assert_eq!(plan.deadline.as_deref(), Some("2027-01-15"));
+
+        // Reject plan where start_date is after deadline
+        assert!(db
+            .create_study_plan(CreateStudyPlanInput {
+                title: "Invalid range".into(),
+                start_date: Some("2027-02-01".into()),
+                deadline: Some("2027-01-15".into()),
+                notes: None,
+                initial_topics: None,
+            })
+            .is_err());
+
+        // Set topic start date + deadline and reject inverted range
+        let topic_dates = db
+            .set_study_topic_dates(&plan.topics[0].id, Some("2026-12-28"), Some("2027-01-03"))
+            .unwrap();
+        assert_eq!(topic_dates.start_date.as_deref(), Some("2026-12-28"));
+        assert_eq!(topic_dates.deadline.as_deref(), Some("2027-01-03"));
+        assert!(db
+            .set_study_topic_dates(&plan.topics[0].id, Some("2027-01-10"), Some("2027-01-03"))
+            .is_err());
 
         // Toggle first topic complete
         let toggled = db.toggle_study_topic(&plan.topics[0].id).unwrap();

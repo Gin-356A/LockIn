@@ -2,7 +2,7 @@ use chrono::{Local, Utc};
 use rusqlite::{params, OptionalExtension, Row};
 use uuid::Uuid;
 
-use super::models::{CreateTaskInput, Task, UpdateTaskInput};
+use super::models::{CreateTaskInput, Task, TaskPdf, UpdateTaskInput};
 use super::plans::validate_deadline;
 use super::{Database, DbError};
 
@@ -10,6 +10,86 @@ pub const MAX_DAILY_FOCUS_TASKS: i64 = 3;
 
 pub fn today_date_string() -> String {
     Local::now().format("%Y-%m-%d").to_string()
+}
+
+fn row_to_task_pdf(row: &Row<'_>) -> rusqlite::Result<TaskPdf> {
+    Ok(TaskPdf {
+        id: row.get("id")?,
+        task_id: row.get("task_id")?,
+        path: row.get("path")?,
+        last_page: row.get("last_page")?,
+        page_goal: row.get("page_goal")?,
+        position: row.get("position")?,
+        created_at: row.get("created_at")?,
+    })
+}
+
+fn load_pdfs_for_task(
+    conn: &rusqlite::Connection,
+    task_id: &str,
+) -> Result<Vec<TaskPdf>, DbError> {
+    let mut stmt = conn.prepare(
+        "SELECT id, task_id, path, last_page, page_goal, position, created_at
+         FROM task_pdfs
+         WHERE task_id = ?1
+         ORDER BY position ASC, created_at ASC",
+    )?;
+    let rows = stmt.query_map(params![task_id], row_to_task_pdf)?;
+    let mut out = Vec::new();
+    for item in rows {
+        out.push(item?);
+    }
+    Ok(out)
+}
+
+fn sync_primary_pdf_columns(
+    conn: &rusqlite::Connection,
+    task_id: &str,
+    now: i64,
+) -> Result<(), DbError> {
+    let pdfs = load_pdfs_for_task(conn, task_id)?;
+    if let Some(first) = pdfs.first() {
+        conn.execute(
+            "UPDATE tasks
+             SET resource_type = 'pdf',
+                 pdf_path = ?1,
+                 pdf_last_page = ?2,
+                 pdf_page_goal = ?3,
+                 updated_at = ?4
+             WHERE id = ?5",
+            params![first.path, first.last_page, first.page_goal, now, task_id],
+        )?;
+    } else {
+        conn.execute(
+            "UPDATE tasks
+             SET resource_type = CASE WHEN resource_type = 'pdf' THEN 'none' ELSE resource_type END,
+                 pdf_path = NULL,
+                 pdf_last_page = 1,
+                 pdf_page_goal = NULL,
+                 updated_at = ?1
+             WHERE id = ?2",
+            params![now, task_id],
+        )?;
+    }
+    Ok(())
+}
+
+fn normalize_pdf_paths(
+    pdf_paths: Option<Vec<String>>,
+    single_pdf: Option<String>,
+) -> Vec<String> {
+    let raw_list = match pdf_paths {
+        Some(list) => list,
+        None => single_pdf.into_iter().collect(),
+    };
+    let mut seen = Vec::new();
+    for raw in raw_list {
+        let trimmed = raw.trim().to_string();
+        if !trimmed.is_empty() && !seen.contains(&trimmed) {
+            seen.push(trimmed);
+        }
+    }
+    seen
 }
 
 fn row_to_task(row: &Row<'_>) -> rusqlite::Result<Task> {
@@ -25,6 +105,7 @@ fn row_to_task(row: &Row<'_>) -> rusqlite::Result<Task> {
         pdf_path: row.get("pdf_path")?,
         pdf_last_page: row.get("pdf_last_page")?,
         pdf_page_goal: row.get("pdf_page_goal")?,
+        pdfs: Vec::new(),
         youtube_url: row.get("youtube_url")?,
         youtube_id: row.get("youtube_id")?,
         youtube_is_playlist: row.get::<_, i64>("youtube_is_playlist")? != 0,
@@ -63,7 +144,9 @@ impl Database {
             let rows = stmt.query_map([], row_to_task)?;
             let mut tasks = Vec::new();
             for item in rows {
-                tasks.push(item?);
+                let mut task = item?;
+                task.pdfs = load_pdfs_for_task(conn, &task.id)?;
+                tasks.push(task);
             }
             Ok(tasks)
         })
@@ -71,9 +154,12 @@ impl Database {
 
     pub fn get_task(&self, id: &str) -> Result<Task, DbError> {
         self.with_conn(|conn| {
-            conn.query_row("SELECT * FROM tasks WHERE id = ?1", params![id], row_to_task)
+            let mut task = conn
+                .query_row("SELECT * FROM tasks WHERE id = ?1", params![id], row_to_task)
                 .optional()?
-                .ok_or_else(|| DbError::NotFound(format!("Task {id} not found")))
+                .ok_or_else(|| DbError::NotFound(format!("Task {id} not found")))?;
+            task.pdfs = load_pdfs_for_task(conn, &task.id)?;
+            Ok(task)
         })
     }
 
@@ -110,6 +196,12 @@ impl Database {
         };
         let deadline = validate_deadline(input.deadline.as_deref())?;
         let resource_type = input.resource_type.unwrap_or_else(|| "none".to_string());
+        let pdf_list = if resource_type == "pdf" {
+            normalize_pdf_paths(input.pdf_paths, input.pdf_path)
+        } else {
+            Vec::new()
+        };
+        let primary_pdf = pdf_list.first().cloned();
 
         self.with_conn(|conn| {
             conn.execute(
@@ -124,12 +216,20 @@ impl Database {
                     focus_date,
                     deadline,
                     resource_type,
-                    input.pdf_path,
+                    primary_pdf,
                     input.youtube_url,
                     now,
                     now
                 ],
             )?;
+            for (idx, path) in pdf_list.iter().enumerate() {
+                let pdf_id = Uuid::new_v4().to_string();
+                conn.execute(
+                    "INSERT INTO task_pdfs (id, task_id, path, last_page, page_goal, position, created_at)
+                     VALUES (?1, ?2, ?3, 1, NULL, ?4, ?5)",
+                    params![pdf_id, id, path, idx as i64, now],
+                )?;
+            }
             Ok(())
         })?;
 
@@ -141,19 +241,20 @@ impl Database {
         let deadline = validate_deadline(input.deadline.as_deref())?;
         let now = Utc::now().timestamp_millis();
         let resource_type = input.resource_type.unwrap_or_else(|| "none".to_string());
+        let explicit_pdf_paths = input.pdf_paths.map(|paths| normalize_pdf_paths(Some(paths), None));
+        let legacy_single_pdf = input.pdf_path.clone();
 
         self.with_conn(|conn| {
             let affected = conn.execute(
                 "UPDATE tasks
                  SET title = ?1, first_step = ?2, deadline = ?3, resource_type = ?4,
-                     pdf_path = ?5, youtube_url = ?6, updated_at = ?7
-                 WHERE id = ?8",
+                     youtube_url = ?5, updated_at = ?6
+                 WHERE id = ?7",
                 params![
                     title,
                     first_step,
                     deadline,
                     resource_type,
-                    input.pdf_path,
                     input.youtube_url,
                     now,
                     input.id
@@ -161,6 +262,47 @@ impl Database {
             )?;
             if affected == 0 {
                 return Err(DbError::NotFound(format!("Task {} not found", input.id)));
+            }
+
+            if resource_type != "pdf" {
+                conn.execute("DELETE FROM task_pdfs WHERE task_id = ?1", params![input.id])?;
+                conn.execute(
+                    "UPDATE tasks SET pdf_path = NULL, pdf_last_page = 1, pdf_page_goal = NULL WHERE id = ?1",
+                    params![input.id],
+                )?;
+            } else {
+                let existing = load_pdfs_for_task(conn, &input.id)?;
+                let desired_opt = if let Some(paths) = explicit_pdf_paths {
+                    Some(paths)
+                } else if existing.is_empty() && legacy_single_pdf.is_some() {
+                    Some(normalize_pdf_paths(None, legacy_single_pdf))
+                } else {
+                    None
+                };
+
+                if let Some(desired) = desired_opt {
+                    for old in &existing {
+                        if !desired.contains(&old.path) {
+                            conn.execute("DELETE FROM task_pdfs WHERE id = ?1", params![old.id])?;
+                        }
+                    }
+                    for (idx, path) in desired.iter().enumerate() {
+                        if let Some(found) = existing.iter().find(|p| &p.path == path) {
+                            conn.execute(
+                                "UPDATE task_pdfs SET position = ?1 WHERE id = ?2",
+                                params![idx as i64, found.id],
+                            )?;
+                        } else {
+                            let pdf_id = Uuid::new_v4().to_string();
+                            conn.execute(
+                                "INSERT INTO task_pdfs (id, task_id, path, last_page, page_goal, position, created_at)
+                                 VALUES (?1, ?2, ?3, 1, NULL, ?4, ?5)",
+                                params![pdf_id, input.id, path, idx as i64, now],
+                            )?;
+                        }
+                    }
+                    sync_primary_pdf_columns(conn, &input.id, now)?;
+                }
             }
             Ok(())
         })?;
@@ -301,25 +443,91 @@ impl Database {
         if trimmed.is_empty() {
             return Err(DbError::Validation("PDF file path cannot be empty.".into()));
         }
-        let existing = self.get_task(task_id)?;
-        let same_path = existing.pdf_path.as_deref() == Some(trimmed);
-        let next_last_page = if same_path {
-            existing.pdf_last_page.max(1)
-        } else {
-            1
-        };
+        self.add_task_pdfs(task_id, &[trimmed.to_string()])
+    }
+
+    pub fn add_task_pdfs(&self, task_id: &str, pdf_paths: &[String]) -> Result<Task, DbError> {
+        let cleaned = normalize_pdf_paths(Some(pdf_paths.to_vec()), None);
+        if cleaned.is_empty() {
+            return Err(DbError::Validation("Select at least one PDF file.".into()));
+        }
+        let _ = self.get_task(task_id)?;
         let now = Utc::now().timestamp_millis();
 
         self.with_conn(|conn| {
-            conn.execute(
-                "UPDATE tasks
-                 SET resource_type = 'pdf',
-                     pdf_path = ?1,
-                     pdf_last_page = ?2,
-                     updated_at = ?3
-                 WHERE id = ?4",
-                params![trimmed, next_last_page, now, task_id],
+            let existing = load_pdfs_for_task(conn, task_id)?;
+            let mut next_pos = existing
+                .iter()
+                .map(|p| p.position)
+                .max()
+                .map(|m| m + 1)
+                .unwrap_or(0);
+
+            for path in cleaned {
+                if existing.iter().any(|p| p.path == path) {
+                    continue;
+                }
+                let pdf_id = Uuid::new_v4().to_string();
+                conn.execute(
+                    "INSERT INTO task_pdfs (id, task_id, path, last_page, page_goal, position, created_at)
+                     VALUES (?1, ?2, ?3, 1, NULL, ?4, ?5)",
+                    params![pdf_id, task_id, path, next_pos, now],
+                )?;
+                next_pos += 1;
+            }
+            sync_primary_pdf_columns(conn, task_id, now)?;
+            Ok(())
+        })?;
+
+        self.get_task(task_id)
+    }
+
+    pub fn remove_task_pdf(&self, task_id: &str, pdf_id: &str) -> Result<Task, DbError> {
+        let now = Utc::now().timestamp_millis();
+        self.with_conn(|conn| {
+            let affected = conn.execute(
+                "DELETE FROM task_pdfs WHERE id = ?1 AND task_id = ?2",
+                params![pdf_id, task_id],
             )?;
+            if affected == 0 {
+                return Err(DbError::NotFound(format!("PDF {pdf_id} not found for task {task_id}")));
+            }
+            sync_primary_pdf_columns(conn, task_id, now)?;
+            Ok(())
+        })?;
+
+        self.get_task(task_id)
+    }
+
+    pub fn update_task_pdf_progress(
+        &self,
+        task_id: &str,
+        pdf_id: &str,
+        last_page: i64,
+        page_goal: Option<i64>,
+    ) -> Result<Task, DbError> {
+        if last_page < 1 {
+            return Err(DbError::Validation("Page number must be at least 1.".into()));
+        }
+        if let Some(goal) = page_goal {
+            if goal < 1 {
+                return Err(DbError::Validation("Page goal must be at least 1.".into()));
+            }
+        }
+        let now = Utc::now().timestamp_millis();
+
+        self.with_conn(|conn| {
+            let affected = conn.execute(
+                "UPDATE task_pdfs
+                 SET last_page = ?1,
+                     page_goal = ?2
+                 WHERE id = ?3 AND task_id = ?4",
+                params![last_page, page_goal, pdf_id, task_id],
+            )?;
+            if affected == 0 {
+                return Err(DbError::NotFound(format!("PDF {pdf_id} not found for task {task_id}")));
+            }
+            sync_primary_pdf_columns(conn, task_id, now)?;
             Ok(())
         })?;
 
@@ -343,6 +551,13 @@ impl Database {
         let now = Utc::now().timestamp_millis();
 
         self.with_conn(|conn| {
+            let pdfs = load_pdfs_for_task(conn, task_id)?;
+            if let Some(first) = pdfs.first() {
+                conn.execute(
+                    "UPDATE task_pdfs SET last_page = ?1, page_goal = ?2 WHERE id = ?3",
+                    params![last_page, page_goal, first.id],
+                )?;
+            }
             let affected = conn.execute(
                 "UPDATE tasks
                  SET pdf_last_page = ?1,
@@ -445,10 +660,13 @@ impl Database {
     pub fn clear_task_resource(&self, task_id: &str) -> Result<Task, DbError> {
         let now = Utc::now().timestamp_millis();
         self.with_conn(|conn| {
+            conn.execute("DELETE FROM task_pdfs WHERE task_id = ?1", params![task_id])?;
             let affected = conn.execute(
                 "UPDATE tasks
                  SET resource_type = 'none',
                      pdf_path = NULL,
+                     pdf_last_page = 1,
+                     pdf_page_goal = NULL,
                      youtube_url = NULL,
                      youtube_id = NULL,
                      youtube_is_playlist = 0,
@@ -478,6 +696,7 @@ mod tests {
             deadline: None,
             resource_type: None,
             pdf_path: None,
+            pdf_paths: None,
             youtube_url: None,
         }
     }
@@ -496,6 +715,7 @@ mod tests {
                 deadline: None,
                 resource_type: None,
                 pdf_path: None,
+                pdf_paths: None,
                 youtube_url: None,
             },
             today,
@@ -510,6 +730,7 @@ mod tests {
                 deadline: None,
                 resource_type: None,
                 pdf_path: None,
+                pdf_paths: None,
                 youtube_url: None,
             },
             today,
@@ -529,6 +750,7 @@ mod tests {
                 deadline: Some("2027-01-05".into()),
                 resource_type: None,
                 pdf_path: None,
+                pdf_paths: None,
                 youtube_url: None,
             })
             .unwrap();
@@ -544,6 +766,7 @@ mod tests {
                 deadline: Some("  ".into()),
                 resource_type: None,
                 pdf_path: None,
+                pdf_paths: None,
                 youtube_url: None,
             })
             .unwrap();
@@ -557,6 +780,7 @@ mod tests {
                 deadline: Some("22-12-2026".into()),
                 resource_type: None,
                 pdf_path: None,
+                pdf_paths: None,
                 youtube_url: None,
             },
             today,
@@ -676,6 +900,64 @@ mod tests {
         let cleared = db.clear_task_resource(&t.id).unwrap();
         assert_eq!(cleared.resource_type, "none");
         assert_eq!(cleared.pdf_path, None);
+        assert!(cleared.pdfs.is_empty());
         assert_eq!(cleared.youtube_id, None);
+    }
+
+    #[test]
+    fn multiple_pdfs_per_task_persist_independent_progress_and_remove_cleanly() {
+        let db = Database::open_in_memory().unwrap();
+        let t = db
+            .create_task(
+                CreateTaskInput {
+                    title: "Operating Systems".into(),
+                    first_step: "Read slides 1 and textbook ch4".into(),
+                    focus_today: Some(true),
+                    deadline: None,
+                    resource_type: Some("pdf".into()),
+                    pdf_path: None,
+                    pdf_paths: Some(vec![
+                        "/tmp/slides.pdf".into(),
+                        "/tmp/textbook.pdf".into(),
+                        "/tmp/slides.pdf".into(), // duplicate ignored
+                    ]),
+                    youtube_url: None,
+                },
+                "2026-12-26",
+            )
+            .unwrap();
+
+        assert_eq!(t.resource_type, "pdf");
+        assert_eq!(t.pdfs.len(), 2);
+        assert_eq!(t.pdf_path.as_deref(), Some("/tmp/slides.pdf"));
+
+        // Independent progress per PDF
+        let p1_id = t.pdfs[0].id.clone();
+        let p2_id = t.pdfs[1].id.clone();
+        let after_p1 = db.update_task_pdf_progress(&t.id, &p1_id, 12, Some(20)).unwrap();
+        let after_p2 = db.update_task_pdf_progress(&t.id, &p2_id, 45, None).unwrap();
+        assert_eq!(after_p1.pdfs[0].last_page, 12);
+        assert_eq!(after_p2.pdfs[0].last_page, 12);
+        assert_eq!(after_p2.pdfs[1].last_page, 45);
+
+        // Append a third PDF
+        let with_three = db
+            .add_task_pdfs(&t.id, &["/tmp/lab.pdf".into(), "/tmp/slides.pdf".into()])
+            .unwrap();
+        assert_eq!(with_three.pdfs.len(), 3);
+
+        // Remove first PDF -> primary pdf_path advances to second PDF cleanly
+        let after_rm = db.remove_task_pdf(&t.id, &p1_id).unwrap();
+        assert_eq!(after_rm.pdfs.len(), 2);
+        assert_eq!(after_rm.pdf_path.as_deref(), Some("/tmp/textbook.pdf"));
+        assert_eq!(after_rm.pdf_last_page, 45);
+
+        // Removing all remaining PDFs resets resource_type back to "none"
+        let after_rm2 = db.remove_task_pdf(&t.id, &p2_id).unwrap();
+        let last_id = after_rm2.pdfs[0].id.clone();
+        let empty = db.remove_task_pdf(&t.id, &last_id).unwrap();
+        assert!(empty.pdfs.is_empty());
+        assert_eq!(empty.resource_type, "none");
+        assert_eq!(empty.pdf_path, None);
     }
 }

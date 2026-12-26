@@ -23,6 +23,7 @@ import type {
   StudyRoundLogItem,
   StudyTopic,
   Task,
+  TaskPdf,
   TimerCompletedPayload,
   TimerPhase,
   TimerSettings,
@@ -112,6 +113,7 @@ export class FakeBackend implements BackendClient {
   // Test fault injection
   public failNextCall = new Map<string, string>();
   public pickedPdfPath: string | null = null;
+  public pickedPdfPaths: string[] = [];
   public autoTickInBrowser = false;
 
   constructor(seed: FakeBackendSeed = {}) {
@@ -377,8 +379,29 @@ export class FakeBackend implements BackendClient {
       }
     }
 
+    const taskId = this.nextId("task");
+    const rawPdfPaths =
+      input.resourceType === "pdf"
+        ? Array.from(
+            new Set(
+              (input.pdfPaths ?? (input.pdfPath ? [input.pdfPath] : []))
+                .map((p) => p.trim())
+                .filter(Boolean)
+            )
+          )
+        : [];
+    const pdfs: TaskPdf[] = rawPdfPaths.map((path, index) => ({
+      id: this.nextId("pdf"),
+      taskId,
+      path,
+      lastPage: 1,
+      pageGoal: null,
+      position: index,
+      createdAt: now,
+    }));
+
     const task: Task = {
-      id: this.nextId("task"),
+      id: taskId,
       title,
       firstStep,
       status: "todo",
@@ -386,9 +409,10 @@ export class FakeBackend implements BackendClient {
       deadline: input.deadline ?? null,
       rolloverOfferedOn: input.focusToday ? this.todayDate : null,
       resourceType: input.resourceType ?? "none",
-      pdfPath: input.resourceType === "pdf" ? (input.pdfPath ?? null) : null,
+      pdfPath: pdfs[0]?.path ?? null,
       pdfLastPage: 1,
       pdfPageGoal: null,
+      pdfs,
       youtubeUrl:
         input.resourceType === "youtube" ? (input.youtubeUrl ?? null) : null,
       youtubeId,
@@ -400,7 +424,23 @@ export class FakeBackend implements BackendClient {
       completedAt: null,
     };
     this.tasks.unshift(task);
-    return { ...task };
+    return { ...task, pdfs: task.pdfs.map((p) => ({ ...p })) };
+  }
+
+  private syncPrimaryPdf(task: Task): void {
+    if (task.pdfs.length > 0) {
+      task.resourceType = "pdf";
+      task.pdfPath = task.pdfs[0].path;
+      task.pdfLastPage = task.pdfs[0].lastPage;
+      task.pdfPageGoal = task.pdfs[0].pageGoal;
+    } else {
+      if (task.resourceType === "pdf") {
+        task.resourceType = "none";
+      }
+      task.pdfPath = null;
+      task.pdfLastPage = 1;
+      task.pdfPageGoal = null;
+    }
   }
 
   async updateTask(input: UpdateTaskInput): Promise<Task> {
@@ -420,7 +460,31 @@ export class FakeBackend implements BackendClient {
     if (input.resourceType !== undefined) {
       existing.resourceType = input.resourceType;
       if (input.resourceType === "pdf") {
-        existing.pdfPath = input.pdfPath ?? existing.pdfPath;
+        const desired =
+          input.pdfPaths != null
+            ? Array.from(
+                new Set(input.pdfPaths.map((p) => p.trim()).filter(Boolean))
+              )
+            : existing.pdfs.length === 0 && input.pdfPath
+              ? [input.pdfPath.trim()]
+              : null;
+        if (desired) {
+          const now = Date.now();
+          existing.pdfs = desired.map((path, idx) => {
+            const kept = existing.pdfs.find((p) => p.path === path);
+            if (kept) return { ...kept, position: idx };
+            return {
+              id: this.nextId("pdf"),
+              taskId: existing.id,
+              path,
+              lastPage: 1,
+              pageGoal: null,
+              position: idx,
+              createdAt: now,
+            };
+          });
+          this.syncPrimaryPdf(existing);
+        }
         existing.youtubeUrl = null;
         existing.youtubeId = null;
       } else if (input.resourceType === "youtube") {
@@ -433,14 +497,16 @@ export class FakeBackend implements BackendClient {
           }
         }
         existing.pdfPath = null;
+        existing.pdfs = [];
       } else {
         existing.pdfPath = null;
+        existing.pdfs = [];
         existing.youtubeUrl = null;
         existing.youtubeId = null;
       }
     }
     existing.updatedAt = Date.now();
-    return { ...existing };
+    return { ...existing, pdfs: existing.pdfs.map((p) => ({ ...p })) };
   }
 
   async setTaskFocus(id: string, pickForToday: boolean): Promise<Task> {
@@ -723,14 +789,60 @@ export class FakeBackend implements BackendClient {
   }
 
   async attachPdfToTask(taskId: string, pdfPath: string): Promise<Task> {
+    return this.addTaskPdfs(taskId, [pdfPath]);
+  }
+
+  async addTaskPdfs(taskId: string, pdfPaths: string[]): Promise<Task> {
     const task = this.tasks.find((t) => t.id === taskId);
     if (!task) throw new Error(`Task ${taskId} not found`);
-    task.resourceType = "pdf";
-    task.pdfPath = pdfPath;
+    const cleaned = Array.from(
+      new Set(pdfPaths.map((p) => p.trim()).filter(Boolean))
+    );
+    if (cleaned.length === 0) throw new Error("Select at least one PDF file.");
+    const now = Date.now();
+    for (const path of cleaned) {
+      if (task.pdfs.some((p) => p.path === path)) continue;
+      task.pdfs.push({
+        id: this.nextId("pdf"),
+        taskId,
+        path,
+        lastPage: 1,
+        pageGoal: null,
+        position: task.pdfs.length,
+        createdAt: now,
+      });
+    }
     task.youtubeUrl = null;
     task.youtubeId = null;
+    this.syncPrimaryPdf(task);
+    task.updatedAt = now;
+    return { ...task, pdfs: task.pdfs.map((p) => ({ ...p })) };
+  }
+
+  async removeTaskPdf(taskId: string, pdfId: string): Promise<Task> {
+    const task = this.tasks.find((t) => t.id === taskId);
+    if (!task) throw new Error(`Task ${taskId} not found`);
+    task.pdfs = task.pdfs.filter((p) => p.id !== pdfId);
+    this.syncPrimaryPdf(task);
     task.updatedAt = Date.now();
-    return { ...task };
+    return { ...task, pdfs: task.pdfs.map((p) => ({ ...p })) };
+  }
+
+  async updateTaskPdfProgress(
+    taskId: string,
+    pdfId: string,
+    lastPage: number,
+    pageGoal: number | null
+  ): Promise<Task> {
+    const task = this.tasks.find((t) => t.id === taskId);
+    if (!task) throw new Error(`Task ${taskId} not found`);
+    const pdf = task.pdfs.find((p) => p.id === pdfId);
+    if (!pdf) throw new Error(`PDF ${pdfId} not found`);
+    pdf.lastPage = lastPage;
+    pdf.pageGoal = pageGoal;
+    this.syncPrimaryPdf(task);
+    task.updatedAt = Date.now();
+    return { ...task, pdfs: task.pdfs.map((p) => ({ ...p })) };
   }
 
   async updatePdfProgress(
@@ -740,10 +852,14 @@ export class FakeBackend implements BackendClient {
   ): Promise<Task> {
     const task = this.tasks.find((t) => t.id === taskId);
     if (!task) throw new Error(`Task ${taskId} not found`);
+    if (task.pdfs[0]) {
+      task.pdfs[0].lastPage = lastPage;
+      task.pdfs[0].pageGoal = pageGoal;
+    }
     task.pdfLastPage = lastPage;
     task.pdfPageGoal = pageGoal;
     task.updatedAt = Date.now();
-    return { ...task };
+    return { ...task, pdfs: task.pdfs.map((p) => ({ ...p })) };
   }
 
   async attachYoutubeToTask(
@@ -783,14 +899,20 @@ export class FakeBackend implements BackendClient {
     if (!task) throw new Error(`Task ${taskId} not found`);
     task.resourceType = "none";
     task.pdfPath = null;
+    task.pdfs = [];
     task.youtubeUrl = null;
     task.youtubeId = null;
     task.updatedAt = Date.now();
-    return { ...task };
+    return { ...task, pdfs: [] };
   }
 
   async pickPdfFile(): Promise<string | null> {
     return this.pickedPdfPath;
+  }
+
+  async pickPdfFiles(): Promise<string[]> {
+    if (this.pickedPdfPaths.length > 0) return [...this.pickedPdfPaths];
+    return this.pickedPdfPath ? [this.pickedPdfPath] : [];
   }
 
   async openExternalUrl(_url: string): Promise<void> {}
@@ -807,6 +929,7 @@ export class FakeBackend implements BackendClient {
       id: this.nextId("note"),
       taskId: input.taskId,
       sessionId: input.sessionId ?? null,
+      pdfId: input.pdfId ?? null,
       sourceType: input.sourceType,
       pageNumber: input.pageNumber ?? null,
       videoTimestampSeconds: input.videoTimestampSeconds ?? null,
@@ -1044,6 +1167,11 @@ export class FakeBackend implements BackendClient {
   ): Promise<StudyPlanWithTopics> {
     const title = input.title.trim();
     if (!title) throw new Error("Plan title is required.");
+    const startDate = input.startDate ?? null;
+    const deadline = input.deadline ?? null;
+    if (startDate && deadline && startDate > deadline) {
+      throw new Error("Start date cannot be after the deadline.");
+    }
     const now = Date.now();
     const planId = this.nextId("plan");
     const topics: StudyTopic[] = (input.initialTopics ?? [])
@@ -1053,6 +1181,7 @@ export class FakeBackend implements BackendClient {
         id: this.nextId("topic"),
         planId,
         title: t,
+        startDate: null,
         deadline: null,
         position: index,
         completed: false,
@@ -1063,7 +1192,8 @@ export class FakeBackend implements BackendClient {
     const plan: StudyPlanWithTopics = {
       id: planId,
       title,
-      deadline: input.deadline ?? null,
+      startDate,
+      deadline,
       notes: input.notes ?? null,
       createdAt: now,
       updatedAt: now,
@@ -1078,8 +1208,14 @@ export class FakeBackend implements BackendClient {
   ): Promise<StudyPlanWithTopics> {
     const plan = this.plans.find((p) => p.id === input.id);
     if (!plan) throw new Error("Plan not found");
+    const startDate = input.startDate ?? null;
+    const deadline = input.deadline ?? null;
+    if (startDate && deadline && startDate > deadline) {
+      throw new Error("Start date cannot be after the deadline.");
+    }
     plan.title = input.title.trim();
-    plan.deadline = input.deadline ?? null;
+    plan.startDate = startDate;
+    plan.deadline = deadline;
     plan.notes = input.notes ?? null;
     plan.updatedAt = Date.now();
     return { ...plan, topics: plan.topics.map((tp) => ({ ...tp })) };
@@ -1103,6 +1239,7 @@ export class FakeBackend implements BackendClient {
         id: this.nextId("topic"),
         planId,
         title,
+        startDate: null,
         deadline: null,
         position: plan.topics.length,
         completed: false,
@@ -1134,6 +1271,24 @@ export class FakeBackend implements BackendClient {
     for (const plan of this.plans) {
       const topic = plan.topics.find((t) => t.id === topicId);
       if (topic) {
+        return this.setStudyTopicDates(topicId, topic.startDate, deadline);
+      }
+    }
+    throw new Error("Topic not found");
+  }
+
+  async setStudyTopicDates(
+    topicId: string,
+    startDate: string | null,
+    deadline: string | null
+  ): Promise<StudyTopic> {
+    if (startDate && deadline && startDate > deadline) {
+      throw new Error("Start date cannot be after the deadline.");
+    }
+    for (const plan of this.plans) {
+      const topic = plan.topics.find((t) => t.id === topicId);
+      if (topic) {
+        topic.startDate = startDate;
         topic.deadline = deadline;
         return { ...topic };
       }
@@ -1262,6 +1417,7 @@ export function createDemoSeed(): FakeBackendSeed {
         pdfPath: null,
         pdfLastPage: 1,
         pdfPageGoal: null,
+        pdfs: [],
         youtubeUrl: null,
         youtubeId: null,
         youtubeIsPlaylist: false,
@@ -1283,6 +1439,7 @@ export function createDemoSeed(): FakeBackendSeed {
         pdfPath: null,
         pdfLastPage: 1,
         pdfPageGoal: null,
+        pdfs: [],
         youtubeUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
         youtubeId: "dQw4w9WgXcQ",
         youtubeIsPlaylist: false,
@@ -1304,6 +1461,7 @@ export function createDemoSeed(): FakeBackendSeed {
         pdfPath: null,
         pdfLastPage: 1,
         pdfPageGoal: null,
+        pdfs: [],
         youtubeUrl: null,
         youtubeId: null,
         youtubeIsPlaylist: false,
@@ -1318,6 +1476,7 @@ export function createDemoSeed(): FakeBackendSeed {
       {
         id: "seed-plan-1",
         title: "Midterm Exam Prep",
+        startDate: today,
         deadline: plusDays(10),
         notes: "Focus on core algorithms, concurrency, and SQL indexing.",
         createdAt: now - 86_400_000,
@@ -1327,6 +1486,7 @@ export function createDemoSeed(): FakeBackendSeed {
             id: "seed-topic-1",
             planId: "seed-plan-1",
             title: "Graph Traversal (BFS & DFS)",
+            startDate: today,
             deadline: plusDays(2),
             position: 0,
             completed: true,
@@ -1338,6 +1498,7 @@ export function createDemoSeed(): FakeBackendSeed {
             id: "seed-topic-2",
             planId: "seed-plan-1",
             title: "Dynamic Programming Patterns",
+            startDate: plusDays(2),
             deadline: plusDays(4),
             position: 1,
             completed: false,
@@ -1349,6 +1510,7 @@ export function createDemoSeed(): FakeBackendSeed {
             id: "seed-topic-3",
             planId: "seed-plan-1",
             title: "B-Tree & Hash Indexing",
+            startDate: plusDays(5),
             deadline: plusDays(7),
             position: 2,
             completed: false,

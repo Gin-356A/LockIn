@@ -155,6 +155,39 @@ test.describe("LockIn v0.3.0 Real-Browser E2E & Visual Audit", () => {
       path: path.join(SCREENSHOT_DIR, "09-plans-light.png"),
     });
 
+    // 9. Verify Multi-PDF picker + tabbed reader end-to-end in Dark mode
+    await nav.getByRole("button", { name: /^settings$/i }).click();
+    await main.getByRole("button", { name: /^dark$/i }).click();
+    await page.evaluate(() => {
+      const b = (window as unknown as {
+        __LOCKIN_BACKEND__?: { pickedPdfPaths: string[] };
+      }).__LOCKIN_BACKEND__;
+      if (b) {
+        b.pickedPdfPaths = [
+          "/home/study/Agile_Slides.pdf",
+          "/home/study/Agile_Notes.pdf",
+        ];
+      }
+    });
+    await nav.getByRole("button", { name: /^today/i }).click();
+    await main
+      .getByRole("button", {
+        name: 'Edit "Agile Software Engineering — Chapter 4"',
+      })
+      .click();
+    await page.getByRole("button", { name: /pdf files/i }).click();
+    await page.getByRole("button", { name: /choose pdfs/i }).click();
+    await page.getByRole("button", { name: /save changes/i }).click();
+
+    await main.getByRole("button", { name: /2 pdfs/i }).click();
+    await expect(
+      page.getByRole("tablist", { name: "Attached PDF files" })
+    ).toBeVisible();
+    await assertNoHorizontalOverflow("multi-pdf-dark");
+    await page.screenshot({
+      path: path.join(SCREENSHOT_DIR, "10-multi-pdf-dark.png"),
+    });
+
     expect(consoleErrors, `Console errors: ${consoleErrors.join("; ")}`).toEqual(
       []
     );

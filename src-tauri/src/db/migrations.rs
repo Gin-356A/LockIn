@@ -129,6 +129,42 @@ Migration {
         CREATE INDEX IF NOT EXISTS idx_tasks_deadline ON tasks(deadline);
         CREATE INDEX IF NOT EXISTS idx_study_topics_deadline ON study_topics(deadline);
     "#,
+},
+Migration {
+    version: 4,
+    sql: r#"
+        ALTER TABLE study_plans ADD COLUMN start_date TEXT;
+        ALTER TABLE study_topics ADD COLUMN start_date TEXT;
+
+        CREATE INDEX IF NOT EXISTS idx_study_plans_start_date ON study_plans(start_date);
+        CREATE INDEX IF NOT EXISTS idx_study_topics_start_date ON study_topics(start_date);
+
+        CREATE TABLE IF NOT EXISTS task_pdfs (
+            id          TEXT PRIMARY KEY,
+            task_id     TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+            path        TEXT NOT NULL,
+            last_page   INTEGER NOT NULL DEFAULT 1,
+            page_goal   INTEGER,
+            position    INTEGER NOT NULL DEFAULT 0,
+            created_at  INTEGER NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_task_pdfs_task ON task_pdfs(task_id, position);
+
+        ALTER TABLE notes ADD COLUMN pdf_id TEXT REFERENCES task_pdfs(id) ON DELETE SET NULL;
+        CREATE INDEX IF NOT EXISTS idx_notes_pdf_id ON notes(pdf_id);
+
+        INSERT INTO task_pdfs (id, task_id, path, last_page, page_goal, position, created_at)
+        SELECT 'legacy-' || id, id, pdf_path, MAX(1, pdf_last_page), pdf_page_goal, 0, created_at
+        FROM tasks
+        WHERE resource_type = 'pdf' AND pdf_path IS NOT NULL AND TRIM(pdf_path) != '';
+
+        UPDATE notes
+        SET pdf_id = 'legacy-' || task_id
+        WHERE source_type = 'pdf'
+          AND pdf_id IS NULL
+          AND EXISTS (SELECT 1 FROM task_pdfs WHERE id = 'legacy-' || notes.task_id);
+    "#,
 }];
 
 pub fn run_migrations(conn: &mut Connection) -> Result<i64, DbError> {

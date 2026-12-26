@@ -208,8 +208,15 @@ export interface WorkspaceContextValue {
   addStudyTopics: (planId: string, titles: string[]) => Promise<void>;
   toggleStudyTopic: (topicId: string) => Promise<void>;
   setStudyTopicDeadline: (topicId: string, deadline: string | null) => Promise<void>;
+  setStudyTopicDates: (
+    topicId: string,
+    startDate: string | null,
+    deadline: string | null
+  ) => Promise<void>;
   deleteStudyTopic: (topicId: string) => Promise<void>;
   sendTopicToToday: (topicId: string, firstStep: string) => Promise<boolean>;
+  addTaskPdfs: (taskId: string, pdfPaths: string[]) => Promise<Task | null>;
+  removeTaskPdf: (taskId: string, pdfId: string) => Promise<Task | null>;
 
   // Mind dump
   addParkingLotItem: (content: string) => Promise<boolean>;
@@ -930,6 +937,68 @@ export function WorkspaceProvider({
     [backend, reportError]
   );
 
+  const setStudyTopicDates = useCallback(
+    async (
+      topicId: string,
+      startDate: string | null,
+      deadline: string | null
+    ) => {
+      try {
+        setErrorMessage(null);
+        const updated = await backend.setStudyTopicDates(
+          topicId,
+          startDate,
+          deadline
+        );
+        setStudyPlans((prev) =>
+          prev.map((p) =>
+            p.id === updated.planId
+              ? {
+                  ...p,
+                  topics: p.topics.map((t) =>
+                    t.id === updated.id ? updated : t
+                  ),
+                }
+              : p
+          )
+        );
+      } catch (err) {
+        reportError(err);
+      }
+    },
+    [backend, reportError]
+  );
+
+  const addTaskPdfs = useCallback(
+    async (taskId: string, pdfPaths: string[]): Promise<Task | null> => {
+      try {
+        setErrorMessage(null);
+        const updated = await backend.addTaskPdfs(taskId, pdfPaths);
+        replaceTaskInState(updated);
+        return updated;
+      } catch (err) {
+        reportError(err);
+        return null;
+      }
+    },
+    [backend, replaceTaskInState, reportError]
+  );
+
+  const removeTaskPdf = useCallback(
+    async (taskId: string, pdfId: string): Promise<Task | null> => {
+      try {
+        setErrorMessage(null);
+        const updated = await backend.removeTaskPdf(taskId, pdfId);
+        replaceTaskInState(updated);
+        return updated;
+      } catch (err) {
+        reportError(err);
+        return null;
+      }
+    },
+    [backend, replaceTaskInState, reportError]
+  );
+
   const deleteStudyTopic = useCallback(
     async (topicId: string) => {
       try {
@@ -1281,8 +1350,11 @@ export function WorkspaceProvider({
     addStudyTopics,
     toggleStudyTopic,
     setStudyTopicDeadline,
+    setStudyTopicDates,
     deleteStudyTopic,
     sendTopicToToday,
+    addTaskPdfs,
+    removeTaskPdf,
 
     addParkingLotItem,
     updateParkingLotItem,

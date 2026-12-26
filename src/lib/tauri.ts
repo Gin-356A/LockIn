@@ -92,6 +92,22 @@ export const api = {
 
   attachPdfToTask: (taskId: string, pdfPath: string) =>
     invoke<Task>("attach_pdf_to_task", { taskId, pdfPath }),
+  addTaskPdfs: (taskId: string, pdfPaths: string[]) =>
+    invoke<Task>("add_task_pdfs", { taskId, pdfPaths }),
+  removeTaskPdf: (taskId: string, pdfId: string) =>
+    invoke<Task>("remove_task_pdf", { taskId, pdfId }),
+  updateTaskPdfProgress: (
+    taskId: string,
+    pdfId: string,
+    lastPage: number,
+    pageGoal: number | null
+  ) =>
+    invoke<Task>("update_task_pdf_progress", {
+      taskId,
+      pdfId,
+      lastPage,
+      pageGoal,
+    }),
   updatePdfProgress: (
     taskId: string,
     lastPage: number,
@@ -131,6 +147,19 @@ export const api = {
       filters: [{ name: "PDF Documents", extensions: ["pdf"] }],
     });
     return typeof selected === "string" ? selected : null;
+  },
+
+  pickPdfFiles: async (): Promise<string[]> => {
+    const selected = await openFileDialog({
+      multiple: true,
+      directory: false,
+      title: "Select one or more PDFs to study",
+      filters: [{ name: "PDF Documents", extensions: ["pdf"] }],
+    });
+    if (Array.isArray(selected)) {
+      return selected.filter((p): p is string => typeof p === "string");
+    }
+    return typeof selected === "string" ? [selected] : [];
   },
 
   openExternalUrl: (url: string) => openUrl(url),
@@ -223,6 +252,16 @@ export const api = {
     invoke<StudyTopic>("toggle_study_topic", { topicId }),
   setStudyTopicDeadline: (topicId: string, deadline: string | null) =>
     invoke<StudyTopic>("set_study_topic_deadline", { topicId, deadline }),
+  setStudyTopicDates: (
+    topicId: string,
+    startDate: string | null,
+    deadline: string | null
+  ) =>
+    invoke<StudyTopic>("set_study_topic_dates", {
+      topicId,
+      startDate,
+      deadline,
+    }),
   deleteStudyTopic: (topicId: string) =>
     invoke<void>("delete_study_topic", { topicId }),
   sendTopicToToday: (topicId: string, firstStep: string) =>

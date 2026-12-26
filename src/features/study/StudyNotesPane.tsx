@@ -9,8 +9,13 @@ interface StudyNotesPaneProps {
   onAdd: (content: string) => Promise<void>;
   onUpdate: (id: string, content: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
-  onJumpToPage?: (page: number) => void;
+  onJumpToPage?: (page: number, pdfId?: string | null) => void;
   onJumpToTimestamp?: (seconds: number) => void;
+  pdfScope?: {
+    activePdfId: string;
+    pdfNamesById: Record<string, string>;
+    totalPdfs: number;
+  };
 }
 
 export function StudyNotesPane({
@@ -21,11 +26,20 @@ export function StudyNotesPane({
   onDelete,
   onJumpToPage,
   onJumpToTimestamp,
+  pdfScope,
 }: StudyNotesPaneProps) {
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
+  const [showAllPdfs, setShowAllPdfs] = useState(false);
+
+  const visibleNotes =
+    pdfScope && pdfScope.totalPdfs > 1 && !showAllPdfs
+      ? notes.filter(
+          (n) => n.pdfId === pdfScope.activePdfId || n.pdfId === null
+        )
+      : notes;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -47,11 +61,40 @@ export function StudyNotesPane({
 
   return (
     <aside className="flex h-full w-[300px] shrink-0 flex-col border-l border-line bg-sidebar">
-      <div className="flex items-center justify-between border-b border-line px-4 py-3">
-        <h2 className="text-[13px] font-semibold text-ink">Study notes</h2>
-        <span className="text-[11.5px] tabular-nums text-ink-faint">
-          {notes.length}
-        </span>
+      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
+        <div className="flex items-center gap-2">
+          <h2 className="text-[13px] font-semibold text-ink">Study notes</h2>
+          <span className="text-[11.5px] tabular-nums text-ink-faint">
+            {visibleNotes.length}
+          </span>
+        </div>
+
+        {pdfScope && pdfScope.totalPdfs > 1 && (
+          <div className="inline-flex rounded border border-line bg-canvas p-0.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setShowAllPdfs(false)}
+              className={`rounded px-1.5 py-0.5 ${
+                !showAllPdfs
+                  ? "bg-surface-hover font-medium text-ink"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              This PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAllPdfs(true)}
+              className={`rounded px-1.5 py-0.5 ${
+                showAllPdfs
+                  ? "bg-surface-hover font-medium text-ink"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              All ({notes.length})
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Notion-style clean compose block */}
@@ -89,29 +132,47 @@ export function StudyNotesPane({
 
       {/* Saved notes list */}
       <div className="flex-1 overflow-y-auto px-3 py-3">
-        {notes.length === 0 ? (
+        {visibleNotes.length === 0 ? (
           <p className="px-1 py-4 text-[12.5px] text-ink-faint">
             Notes you jot down here automatically capture your current page or timestamp.
           </p>
         ) : (
           <ul className="space-y-2.5">
-            {notes.map((note) => {
+            {visibleNotes.map((note) => {
               const isEditing = editingId === note.id;
+              const otherPdfName =
+                pdfScope &&
+                note.pdfId &&
+                note.pdfId !== pdfScope.activePdfId &&
+                pdfScope.pdfNamesById[note.pdfId]
+                  ? pdfScope.pdfNamesById[note.pdfId]
+                  : null;
+
               return (
                 <li
                   key={note.id}
                   className="group rounded-md border border-line bg-canvas/60 px-3 py-2.5"
                 >
                   <div className="mb-1 flex items-center justify-between gap-2">
-                    <div>
+                    <div className="flex min-w-0 items-center gap-1.5">
                       {note.pageNumber != null && (
                         <button
                           type="button"
-                          onClick={() => onJumpToPage?.(note.pageNumber!)}
-                          className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] text-accent hover:bg-accent-subtle"
+                          onClick={() =>
+                            onJumpToPage?.(note.pageNumber!, note.pdfId)
+                          }
+                          className="shrink-0 rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] text-accent hover:bg-accent-subtle"
                         >
                           p.{note.pageNumber}
                         </button>
+                      )}
+                      {otherPdfName && (
+                        <span
+                          className="truncate text-[11px] text-ink-faint"
+                          title={otherPdfName}
+                        >
+                          {otherPdfName}
+                        </span>
                       )}
                       {note.videoTimestampSeconds != null && (
                         <button
@@ -119,7 +180,7 @@ export function StudyNotesPane({
                           onClick={() =>
                             onJumpToTimestamp?.(note.videoTimestampSeconds!)
                           }
-                          className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] text-accent hover:bg-accent-subtle"
+                          className="shrink-0 rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] text-accent hover:bg-accent-subtle"
                         >
                           {formatCountdown(note.videoTimestampSeconds)}
                         </button>

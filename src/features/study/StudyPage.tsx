@@ -54,12 +54,17 @@ export function StudyPage() {
     }
   }, [activeMaterialTask, loadNotes]);
 
-  const handleAddPdfNote = async (content: string, pageNumber: number) => {
+  const handleAddPdfNote = async (
+    content: string,
+    pageNumber: number,
+    pdfId: string | null
+  ) => {
     if (!activeMaterialTask) return;
     try {
       const created = await backend.createNote({
         taskId: activeMaterialTask.id,
         sessionId: timer.sessionId,
+        pdfId,
         sourceType: "pdf",
         pageNumber,
         content,
@@ -196,7 +201,9 @@ export function StudyPage() {
                     </div>
                     <div className="truncate text-[12px] text-ink-muted">
                       {task.resourceType === "pdf"
-                        ? `${task.pdfPath ? extractFileName(task.pdfPath) : "PDF"} · Page ${task.pdfLastPage}`
+                        ? task.pdfs.length > 1
+                          ? `${task.pdfs.length} PDFs · ${extractFileName(task.pdfs[0].path)} +${task.pdfs.length - 1}`
+                          : `${task.pdfPath ? extractFileName(task.pdfPath) : "PDF"} · Page ${task.pdfLastPage}`
                         : `YouTube lecture · ${task.youtubeSpeed}x`}
                     </div>
                   </div>

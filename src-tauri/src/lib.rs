@@ -392,6 +392,9 @@ pub fn run() {
             commands::get_media_server_url,
             commands::read_pdf_file,
             commands::attach_pdf_to_task,
+            commands::add_task_pdfs,
+            commands::remove_task_pdf,
+            commands::update_task_pdf_progress,
             commands::update_pdf_progress,
             commands::attach_youtube_to_task,
             commands::update_youtube_progress,
@@ -429,6 +432,7 @@ pub fn run() {
             commands::add_study_topics,
             commands::toggle_study_topic,
             commands::set_study_topic_deadline,
+            commands::set_study_topic_dates,
             commands::delete_study_topic,
             commands::send_topic_to_today,
         ])

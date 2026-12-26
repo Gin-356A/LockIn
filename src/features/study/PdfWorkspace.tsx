@@ -1,12 +1,21 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
+  FileText,
   FolderOpen,
   Lock,
   Moon,
+  Plus,
   Search,
   Sun,
   Target,
@@ -19,7 +28,7 @@ import { useWorkspace } from "../../store/WorkspaceContext";
 import { EdgeDrawer } from "../../ui/EdgeDrawer";
 import { StudyNotesPane } from "./StudyNotesPane";
 import { TopTimerBar } from "./TopTimerBar";
-import type { Note, Task } from "../../types/models";
+import type { Note, Task, TaskPdf } from "../../types/models";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   "pdfjs-dist/legacy/build/pdf.worker.min.mjs",
@@ -40,7 +49,11 @@ interface PdfWorkspaceProps {
   task: Task;
   notes: Note[];
   onBack: () => void;
-  onAddNote: (content: string, pageNumber: number) => Promise<void>;
+  onAddNote: (
+    content: string,
+    pageNumber: number,
+    pdfId: string | null
+  ) => Promise<void>;
   onUpdateNote: (id: string, content: string) => Promise<void>;
   onDeleteNote: (id: string) => Promise<void>;
 }
@@ -56,17 +69,61 @@ export function PdfWorkspace({
   const {
     backend,
     replaceTaskInState,
+    addTaskPdfs,
+    removeTaskPdf,
     autoHideSidebar,
     autoHideTopBar,
   } = useWorkspace();
 
+  const pdfList = useMemo<TaskPdf[]>(() => {
+    if (task.pdfs.length > 0) return task.pdfs;
+    if (task.pdfPath) {
+      return [
+        {
+          id: `legacy-${task.id}`,
+          taskId: task.id,
+          path: task.pdfPath,
+          lastPage: Math.max(1, task.pdfLastPage || 1),
+          pageGoal: task.pdfPageGoal,
+          position: 0,
+          createdAt: task.createdAt,
+        },
+      ];
+    }
+    return [];
+  }, [task]);
+
+  const [activePdfId, setActivePdfId] = useState<string | null>(
+    () => pdfList[0]?.id ?? null
+  );
+
+  // Keep activePdfId valid when task changes or PDFs are added/removed
+  useEffect(() => {
+    if (pdfList.length === 0) {
+      setActivePdfId(null);
+    } else if (!activePdfId || !pdfList.some((p) => p.id === activePdfId)) {
+      setActivePdfId(pdfList[0].id);
+    }
+  }, [pdfList, activePdfId]);
+
+  const activePdf =
+    pdfList.find((p) => p.id === activePdfId) ?? pdfList[0] ?? null;
+
+  const pdfNamesById = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const p of pdfList) {
+      map[p.id] = extractFileName(p.path);
+    }
+    return map;
+  }, [pdfList]);
+
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [numPages, setNumPages] = useState(0);
   const [currentPage, setCurrentPage] = useState(
-    Math.max(1, task.pdfLastPage || 1)
+    Math.max(1, activePdf?.lastPage || 1)
   );
   const [pageInput, setPageInput] = useState(
-    String(Math.max(1, task.pdfLastPage || 1))
+    String(Math.max(1, activePdf?.lastPage || 1))
   );
   const [scale, setScale] = useState(1.25);
   const [darkReading, setDarkReading] = useState(true);
@@ -75,22 +132,29 @@ export function PdfWorkspace({
 
   const [passwordInput, setPasswordInput] = useState("");
   const [goalInput, setGoalInput] = useState(
-    task.pdfPageGoal ? String(task.pdfPageGoal) : ""
+    activePdf?.pageGoal ? String(activePdf.pageGoal) : ""
   );
-  const [savedGoal, setSavedGoal] = useState<number | null>(task.pdfPageGoal);
+  const [savedGoal, setSavedGoal] = useState<number | null>(
+    activePdf?.pageGoal ?? null
+  );
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [searchHits, setSearchHits] = useState<SearchHit[]>([]);
 
+  const pendingJumpPageRef = useRef<number | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewerRef = useRef<HTMLDivElement>(null);
   const renderTaskRef = useRef<pdfjsLib.RenderTask | null>(null);
   const rawBytesRef = useRef<Uint8Array | null>(null);
 
   const loadPdfFromBytes = useCallback(
-    async (bytes: Uint8Array, password?: string) => {
+    async (
+      bytes: Uint8Array,
+      initialPage: number,
+      password?: string
+    ) => {
       setLoading(true);
       setLoadError(null);
       try {
@@ -102,10 +166,9 @@ export function PdfWorkspace({
           return doc;
         });
         setNumPages(doc.numPages);
-        const startPage = Math.min(
-          Math.max(1, task.pdfLastPage || 1),
-          doc.numPages
-        );
+        const target = pendingJumpPageRef.current ?? initialPage;
+        pendingJumpPageRef.current = null;
+        const startPage = Math.min(Math.max(1, target), doc.numPages);
         setCurrentPage(startPage);
         setPageInput(String(startPage));
         setPasswordInput("");
@@ -130,15 +193,23 @@ export function PdfWorkspace({
         setLoading(false);
       }
     },
-    [task.pdfLastPage]
+    []
   );
+
+  const activePath = activePdf?.path ?? null;
+  const activeInitialPage = activePdf?.lastPage ?? 1;
+  const activeInitialGoal = activePdf?.pageGoal ?? null;
 
   useEffect(() => {
     let cancelled = false;
-    setGoalInput(task.pdfPageGoal ? String(task.pdfPageGoal) : "");
-    setSavedGoal(task.pdfPageGoal);
+    const resetPage = Math.max(1, activeInitialPage);
+    setCurrentPage(resetPage);
+    setPageInput(String(resetPage));
+    setGoalInput(activeInitialGoal ? String(activeInitialGoal) : "");
+    setSavedGoal(activeInitialGoal);
+    setSearchHits([]);
 
-    if (!task.pdfPath) {
+    if (!activePath) {
       setPdfDoc(null);
       setNumPages(0);
       setLoadError({
@@ -151,12 +222,12 @@ export function PdfWorkspace({
     setLoading(true);
     setLoadError(null);
     void backend
-      .readPdfFile(task.pdfPath)
+      .readPdfFile(activePath)
       .then((buffer) => {
         if (cancelled) return;
         const bytes = new Uint8Array(buffer);
         rawBytesRef.current = bytes;
-        return loadPdfFromBytes(bytes);
+        return loadPdfFromBytes(bytes, activeInitialPage);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -185,7 +256,9 @@ export function PdfWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [backend, task.pdfPath, task.pdfPageGoal, loadPdfFromBytes]);
+    // Intentionally keyed on activePdf identity/path so page turns don't reload the file
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backend, activePdf?.id, activePath, loadPdfFromBytes]);
 
   useEffect(() => {
     return () => {
@@ -241,27 +314,50 @@ export function PdfWorkspace({
     };
   }, [pdfDoc, currentPage, scale]);
 
-  // Debounced page progress save
+  // Debounced per-PDF progress save
   useEffect(() => {
-    if (!pdfDoc || numPages === 0) return;
+    if (!pdfDoc || numPages === 0 || !activePdf) return;
     const handle = setTimeout(() => {
-      void backend
-        .updatePdfProgress(task.id, currentPage, savedGoal)
-        .then(replaceTaskInState)
-        .catch(() => {});
+      const hasRealPdfRow = task.pdfs.some((p) => p.id === activePdf.id);
+      const req = hasRealPdfRow
+        ? backend.updateTaskPdfProgress(
+            task.id,
+            activePdf.id,
+            currentPage,
+            savedGoal
+          )
+        : backend.updatePdfProgress(task.id, currentPage, savedGoal);
+      void req.then(replaceTaskInState).catch(() => {});
     }, 350);
     return () => clearTimeout(handle);
-  }, [backend, pdfDoc, numPages, currentPage, savedGoal, task.id, replaceTaskInState]);
+  }, [
+    backend,
+    pdfDoc,
+    numPages,
+    activePdf,
+    currentPage,
+    savedGoal,
+    task.id,
+    task.pdfs,
+    replaceTaskInState,
+  ]);
 
   const goToPage = useCallback(
-    (target: number) => {
+    (target: number, targetPdfId?: string | null) => {
+      if (targetPdfId && targetPdfId !== activePdf?.id) {
+        if (pdfList.some((p) => p.id === targetPdfId)) {
+          pendingJumpPageRef.current = target;
+          setActivePdfId(targetPdfId);
+          return;
+        }
+      }
       if (numPages <= 0) return;
       const clamped = Math.min(Math.max(1, target), numPages);
       setCurrentPage(clamped);
       setPageInput(String(clamped));
       viewerRef.current?.scrollTo({ top: 0, behavior: "smooth" });
     },
-    [numPages]
+    [numPages, activePdf?.id, pdfList]
   );
 
   useEffect(() => {
@@ -291,17 +387,31 @@ export function PdfWorkspace({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [currentPage, goToPage]);
 
-  const handleRelocatePdf = async () => {
-    const picked = await backend.pickPdfFile();
-    if (!picked) return;
-    const updated = await backend.attachPdfToTask(task.id, picked);
-    replaceTaskInState(updated);
+  const handleAddPdfs = async () => {
+    const picked = await backend.pickPdfFiles();
+    if (picked.length === 0) return;
+    const updated = await addTaskPdfs(task.id, picked);
+    if (updated && updated.pdfs.length > 0) {
+      const newest = updated.pdfs.find((p) => p.path === picked[0]);
+      if (newest) setActivePdfId(newest.id);
+    }
+  };
+
+  const handleRemovePdf = async (pdfId: string) => {
+    const updated = await removeTaskPdf(task.id, pdfId);
+    if (updated && updated.pdfs.length === 0) {
+      onBack();
+    }
   };
 
   const handlePasswordSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!rawBytesRef.current || !passwordInput) return;
-    void loadPdfFromBytes(rawBytesRef.current, passwordInput);
+    void loadPdfFromBytes(
+      rawBytesRef.current,
+      activeInitialPage,
+      passwordInput
+    );
   };
 
   const handleSearch = async (e: FormEvent) => {
@@ -348,6 +458,67 @@ export function PdfWorkspace({
   const topHeaderContent = (
     <div className="border-b border-line bg-sidebar/95 backdrop-blur-sm">
       <TopTimerBar task={task} onBack={onBack} />
+
+      {/* Multi-PDF Tab Strip */}
+      <div
+        role="tablist"
+        aria-label="Attached PDF files"
+        className="flex items-center gap-1 overflow-x-auto border-b border-line bg-canvas/50 px-3.5 py-1.5"
+      >
+        {pdfList.map((pdf) => {
+          const isSelected = pdf.id === activePdf?.id;
+          const fileName = extractFileName(pdf.path);
+          return (
+            <div
+              key={pdf.id}
+              className={`group flex max-w-[220px] shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[12px] ${
+                isSelected
+                  ? "bg-surface-hover font-medium text-ink"
+                  : "text-ink-muted hover:bg-surface hover:text-ink"
+              }`}
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                title={pdf.path}
+                onClick={() => setActivePdfId(pdf.id)}
+                className="flex min-w-0 items-center gap-1.5"
+              >
+                <FileText
+                  className="h-3.5 w-3.5 shrink-0 text-ink-faint"
+                  aria-hidden="true"
+                />
+                <span className="truncate">{fileName}</span>
+                <span className="shrink-0 font-mono text-[10.5px] text-ink-faint">
+                  p.{isSelected ? currentPage : pdf.lastPage}
+                </span>
+              </button>
+
+              {task.pdfs.some((p) => p.id === pdf.id) && (
+                <button
+                  type="button"
+                  onClick={() => void handleRemovePdf(pdf.id)}
+                  aria-label={`Remove ${fileName}`}
+                  title={`Remove ${fileName}`}
+                  className="ml-0.5 rounded p-0.5 text-ink-faint opacity-60 hover:bg-danger/15 hover:text-danger hover:opacity-100"
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={() => void handleAddPdfs()}
+          className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[12px] text-ink-muted hover:bg-surface-hover hover:text-ink"
+        >
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          Add PDF
+        </button>
+      </div>
 
       {/* Compact PDF Controls Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-1.5 text-[12.5px]">
@@ -428,7 +599,7 @@ export function PdfWorkspace({
               onBlur={handleSaveGoal}
               placeholder="Goal pg"
               aria-label="Session page goal"
-              className="w-16 rounded border border-line bg-canvas px-1.5 py-0.5 text-[12px] tabular-nums text-ink placeholder:text-ink-faint"
+              className="w-20 rounded border border-line bg-canvas px-1.5 py-0.5 text-[12px] tabular-nums text-ink placeholder:text-ink-faint"
             />
           </form>
 
@@ -436,7 +607,9 @@ export function PdfWorkspace({
             type="button"
             onClick={() => setDarkReading((d) => !d)}
             title={
-              darkReading ? "Switch to paper light PDF" : "Switch to dark reading PDF"
+              darkReading
+                ? "Switch to paper light PDF"
+                : "Switch to dark reading PDF"
             }
             aria-label="Toggle PDF dark reading mode"
             className="inline-flex items-center gap-1 rounded px-2 py-1 text-ink-muted hover:bg-surface-hover hover:text-ink"
@@ -461,16 +634,6 @@ export function PdfWorkspace({
           >
             <Search className="h-3.5 w-3.5" aria-hidden="true" />
             Find
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void handleRelocatePdf()}
-            title={task.pdfPath ? extractFileName(task.pdfPath) : "Choose PDF"}
-            className="inline-flex items-center gap-1 rounded px-2 py-1 text-ink-muted hover:bg-surface-hover hover:text-ink"
-          >
-            <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
-            Change PDF
           </button>
         </div>
       </div>
@@ -534,7 +697,7 @@ export function PdfWorkspace({
 
   return (
     <div className="relative flex h-full flex-1 flex-col overflow-hidden bg-canvas">
-      {/* Top TimerBar + PDF Toolbar: visible when idle, auto-hides into top drawer when Focus runs */}
+      {/* Top TimerBar + Multi-PDF Tabs + Toolbar */}
       <EdgeDrawer
         side="top"
         autoHide={autoHideTopBar}
@@ -596,11 +759,11 @@ export function PdfWorkspace({
                   </p>
                   <button
                     type="button"
-                    onClick={() => void handleRelocatePdf()}
+                    onClick={() => void handleAddPdfs()}
                     className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-accent px-3.5 py-1.5 text-[13px] font-medium text-accent-ink hover:bg-accent-hover"
                   >
                     <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                    Choose PDF file
+                    Add PDF files
                   </button>
                 </>
               )}
@@ -622,12 +785,14 @@ export function PdfWorkspace({
           {savedGoal && pdfDoc && (
             <p className="mt-4 text-[12px] tabular-nums text-ink-faint">
               Session goal: page {savedGoal}{" "}
-              {currentPage >= savedGoal ? "— reached" : `(${savedGoal - currentPage} to go)`}
+              {currentPage >= savedGoal
+                ? "— reached"
+                : `(${savedGoal - currentPage} to go)`}
             </p>
           )}
         </div>
 
-        {/* Right Notes Panel: auto-hides into right edge drawer when autoHideSidebar is active */}
+        {/* Right Notes Panel */}
         <EdgeDrawer
           side="right"
           autoHide={autoHideSidebar}
@@ -636,8 +801,23 @@ export function PdfWorkspace({
         >
           <StudyNotesPane
             notes={notes}
-            anchorLabel={`p.${currentPage}`}
-            onAdd={(content) => onAddNote(content, currentPage)}
+            anchorLabel={
+              activePdf && pdfList.length > 1
+                ? `${extractFileName(activePdf.path)} · p.${currentPage}`
+                : `p.${currentPage}`
+            }
+            pdfScope={
+              activePdf
+                ? {
+                    activePdfId: activePdf.id,
+                    pdfNamesById,
+                    totalPdfs: pdfList.length,
+                  }
+                : undefined
+            }
+            onAdd={(content) =>
+              onAddNote(content, currentPage, activePdf?.id ?? null)
+            }
             onUpdate={onUpdateNote}
             onDelete={onDeleteNote}
             onJumpToPage={goToPage}

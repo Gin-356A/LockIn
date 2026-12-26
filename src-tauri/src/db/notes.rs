@@ -10,6 +10,7 @@ fn row_to_note(row: &Row<'_>) -> rusqlite::Result<Note> {
         id: row.get("id")?,
         task_id: row.get("task_id")?,
         session_id: row.get("session_id")?,
+        pdf_id: row.get("pdf_id")?,
         source_type: row.get("source_type")?,
         page_number: row.get("page_number")?,
         video_timestamp_seconds: row.get("video_timestamp_seconds")?,
@@ -76,14 +77,15 @@ impl Database {
         self.with_conn(|conn| {
             conn.execute(
                 "INSERT INTO notes (
-                    id, task_id, session_id, source_type,
+                    id, task_id, session_id, pdf_id, source_type,
                     page_number, video_timestamp_seconds, content,
                     created_at, updated_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     id,
                     input.task_id,
                     input.session_id,
+                    input.pdf_id,
                     source_type,
                     input.page_number,
                     input.video_timestamp_seconds,
@@ -147,6 +149,7 @@ mod tests {
                     deadline: None,
                     resource_type: None,
                     pdf_path: None,
+                    pdf_paths: None,
                     youtube_url: None,
                 },
                 "2026-12-22",
@@ -157,6 +160,7 @@ mod tests {
             .create_note(CreateNoteInput {
                 task_id: task.id.clone(),
                 session_id: None,
+                pdf_id: None,
                 source_type: "pdf".into(),
                 page_number: Some(14),
                 video_timestamp_seconds: None,
@@ -169,6 +173,7 @@ mod tests {
             .create_note(CreateNoteInput {
                 task_id: task.id.clone(),
                 session_id: None,
+                pdf_id: None,
                 source_type: "youtube".into(),
                 page_number: None,
                 video_timestamp_seconds: Some(185.5),

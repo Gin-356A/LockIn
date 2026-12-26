@@ -18,33 +18,61 @@ export function formatShortDate(isoDate: string): string {
 export function describePlanPace(
   remainingTopics: number,
   deadlineIso: string | null,
-  todayIso: string
+  todayIso: string,
+  startDateIso?: string | null
 ): string {
   if (remainingTopics <= 0) {
     return "All topics covered";
   }
+
+  const startsLater = Boolean(
+    startDateIso && daysBetweenIso(todayIso, startDateIso) > 0
+  );
+  const startPrefix = startsLater
+    ? `Starts ${formatShortDate(startDateIso!)} · `
+    : "";
+
   if (!deadlineIso) {
-    return `${remainingTopics} topic${remainingTopics === 1 ? "" : "s"} left`;
+    return `${startPrefix}${remainingTopics} topic${remainingTopics === 1 ? "" : "s"} left`;
   }
 
-  const daysLeft = daysBetweenIso(todayIso, deadlineIso);
+  const effectiveStart =
+    startsLater && startDateIso ? startDateIso : todayIso;
+  const daysLeft = daysBetweenIso(effectiveStart, deadlineIso);
   if (daysLeft < 0) {
     return `${remainingTopics} topic${remainingTopics === 1 ? "" : "s"} left · past ${formatShortDate(deadlineIso)}`;
   }
   if (daysLeft === 0) {
-    return `Due today · ${remainingTopics} topic${remainingTopics === 1 ? "" : "s"} left`;
+    return `${startPrefix}Due today · ${remainingTopics} topic${remainingTopics === 1 ? "" : "s"} left`;
   }
   if (daysLeft === 1) {
-    return `Due tomorrow · ${remainingTopics} topic${remainingTopics === 1 ? "" : "s"} left`;
+    return `${startPrefix}${startsLater ? "1 day window" : "Due tomorrow"} · ${remainingTopics} topic${remainingTopics === 1 ? "" : "s"} left`;
   }
 
   const perDay = remainingTopics / daysLeft;
+  const windowLabel = startsLater ? `${daysLeft}d window` : `${daysLeft} days left`;
   if (perDay >= 1) {
     const rounded = Math.ceil(perDay);
-    return `${daysLeft} days left · ~${rounded} topic${rounded === 1 ? "" : "s"}/day`;
+    return `${startPrefix}${windowLabel} · ~${rounded} topic${rounded === 1 ? "" : "s"}/day`;
   }
   const everyDays = Math.max(2, Math.floor(daysLeft / remainingTopics));
-  return `${daysLeft} days left · ~1 topic every ${everyDays} days`;
+  return `${startPrefix}${windowLabel} · ~1 topic every ${everyDays} days`;
+}
+
+export function formatDateRange(
+  startDateIso: string | null,
+  deadlineIso: string | null
+): string | null {
+  if (startDateIso && deadlineIso) {
+    return `${formatShortDate(startDateIso)} → ${formatShortDate(deadlineIso)}`;
+  }
+  if (startDateIso) {
+    return `Starts ${formatShortDate(startDateIso)}`;
+  }
+  if (deadlineIso) {
+    return `Due ${formatShortDate(deadlineIso)}`;
+  }
+  return null;
 }
 
 export type DeadlineTone = "overdue" | "today" | "soon" | "upcoming";

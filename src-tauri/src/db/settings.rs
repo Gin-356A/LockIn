@@ -166,6 +166,7 @@ impl Database {
                 "DELETE FROM study_topics;
                  DELETE FROM study_plans;
                  DELETE FROM notes;
+                 DELETE FROM task_pdfs;
                  DELETE FROM parking_lot_items;
                  DELETE FROM focus_sessions;
                  DELETE FROM blocked_items;

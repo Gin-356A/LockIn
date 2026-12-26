@@ -75,6 +75,14 @@ export interface BackendClient {
   getMediaServerUrl(): Promise<string>;
   readPdfFile(path: string): Promise<ArrayBuffer>;
   attachPdfToTask(taskId: string, pdfPath: string): Promise<Task>;
+  addTaskPdfs(taskId: string, pdfPaths: string[]): Promise<Task>;
+  removeTaskPdf(taskId: string, pdfId: string): Promise<Task>;
+  updateTaskPdfProgress(
+    taskId: string,
+    pdfId: string,
+    lastPage: number,
+    pageGoal: number | null
+  ): Promise<Task>;
   updatePdfProgress(
     taskId: string,
     lastPage: number,
@@ -94,6 +102,7 @@ export interface BackendClient {
   ): Promise<Task>;
   clearTaskResource(taskId: string): Promise<Task>;
   pickPdfFile(): Promise<string | null>;
+  pickPdfFiles(): Promise<string[]>;
   openExternalUrl(url: string): Promise<void>;
 
   listNotesForTask(taskId: string): Promise<Note[]>;
@@ -142,6 +151,11 @@ export interface BackendClient {
   toggleStudyTopic(topicId: string): Promise<StudyTopic>;
   setStudyTopicDeadline(
     topicId: string,
+    deadline: string | null
+  ): Promise<StudyTopic>;
+  setStudyTopicDates(
+    topicId: string,
+    startDate: string | null,
     deadline: string | null
   ): Promise<StudyTopic>;
   deleteStudyTopic(topicId: string): Promise<void>;

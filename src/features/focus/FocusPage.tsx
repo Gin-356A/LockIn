@@ -205,7 +205,9 @@ export function FocusPage() {
                       )}
                       Open{" "}
                       {resolvedFocusTask.resourceType === "pdf"
-                        ? "PDF"
+                        ? resolvedFocusTask.pdfs.length > 1
+                          ? `PDFs (${resolvedFocusTask.pdfs.length})`
+                          : "PDF"
                         : "Video"}
                     </button>
                   )}

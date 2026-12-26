@@ -4,10 +4,11 @@ import { buildMonthGrid, formatShortDate } from "../../lib/plans";
 import { DeadlineBadge } from "../../ui/DeadlineBadge";
 import type { StudyPlanWithTopics, Task } from "../../types/models";
 
-export interface CalendarDeadlineItem {
+export interface CalendarEventItem {
   id: string;
   title: string;
   date: string;
+  eventType: "start" | "deadline";
   kind: "plan" | "topic" | "task";
   parentLabel?: string;
 }
@@ -32,23 +33,45 @@ export function DeadlineCalendar({
   );
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
-  const items = useMemo<CalendarDeadlineItem[]>(() => {
-    const out: CalendarDeadlineItem[] = [];
+  const events = useMemo<CalendarEventItem[]>(() => {
+    const out: CalendarEventItem[] = [];
     for (const plan of plans) {
+      if (plan.startDate) {
+        out.push({
+          id: `plan-start-${plan.id}`,
+          title: plan.title,
+          date: plan.startDate,
+          eventType: "start",
+          kind: "plan",
+        });
+      }
       if (plan.deadline) {
         out.push({
-          id: `plan-${plan.id}`,
+          id: `plan-due-${plan.id}`,
           title: plan.title,
           date: plan.deadline,
+          eventType: "deadline",
           kind: "plan",
         });
       }
       for (const topic of plan.topics) {
-        if (!topic.completed && topic.deadline) {
+        if (topic.completed) continue;
+        if (topic.startDate) {
           out.push({
-            id: `topic-${topic.id}`,
+            id: `topic-start-${topic.id}`,
+            title: topic.title,
+            date: topic.startDate,
+            eventType: "start",
+            kind: "topic",
+            parentLabel: plan.title,
+          });
+        }
+        if (topic.deadline) {
+          out.push({
+            id: `topic-due-${topic.id}`,
             title: topic.title,
             date: topic.deadline,
+            eventType: "deadline",
             kind: "topic",
             parentLabel: plan.title,
           });
@@ -58,9 +81,10 @@ export function DeadlineCalendar({
     for (const task of tasks) {
       if (task.status === "todo" && task.deadline) {
         out.push({
-          id: `task-${task.id}`,
+          id: `task-due-${task.id}`,
           title: task.title,
           date: task.deadline,
+          eventType: "deadline",
           kind: "task",
         });
       }
@@ -69,14 +93,19 @@ export function DeadlineCalendar({
   }, [plans, tasks]);
 
   const byDate = useMemo(() => {
-    const map = new Map<string, CalendarDeadlineItem[]>();
-    for (const item of items) {
+    const map = new Map<string, CalendarEventItem[]>();
+    for (const item of events) {
       const list = map.get(item.date) ?? [];
       list.push(item);
       map.set(item.date, list);
     }
     return map;
-  }, [items]);
+  }, [events]);
+
+  const upcomingDeadlines = useMemo(
+    () => events.filter((e) => e.eventType === "deadline"),
+    [events]
+  );
 
   const cells = useMemo(
     () => buildMonthGrid(viewYear, viewMonth),
@@ -136,10 +165,14 @@ export function DeadlineCalendar({
               return <div key={`empty-${idx}`} className="h-8" />;
             }
             const dayNum = Number(iso.slice(8, 10));
-            const hasDeadlines = (byDate.get(iso)?.length ?? 0) > 0;
+            const dayEvents = byDate.get(iso) ?? [];
+            const hasDeadline = dayEvents.some(
+              (e) => e.eventType === "deadline"
+            );
+            const hasStart = dayEvents.some((e) => e.eventType === "start");
             const isToday = iso === todayDate;
             const isSelected = iso === selectedDate;
-            const isOverdue = hasDeadlines && iso < todayDate;
+            const isOverdue = hasDeadline && iso < todayDate;
 
             return (
               <button
@@ -148,8 +181,8 @@ export function DeadlineCalendar({
                 onClick={() =>
                   setSelectedDate((prev) => (prev === iso ? null : iso))
                 }
-                aria-label={`${iso}${hasDeadlines ? `, ${byDate.get(iso)?.length} due` : ""}`}
-                className={`relative flex h-8 flex-col items-center justify-center rounded-md text-[12px] tabular-nums transition-colors ${
+                aria-label={`${iso}${dayEvents.length > 0 ? `, ${dayEvents.length} scheduled` : ""}`}
+                className={`relative flex h-8 flex-col items-center justify-center rounded-md text-[12px] tabular-nums ${
                   isSelected
                     ? "bg-accent font-medium text-accent-ink"
                     : isToday
@@ -158,28 +191,52 @@ export function DeadlineCalendar({
                 }`}
               >
                 <span>{dayNum}</span>
-                {hasDeadlines && (
+                {(hasStart || hasDeadline) && (
                   <span
                     aria-hidden="true"
-                    className={`mt-0.5 h-1 w-1 rounded-full ${
-                      isSelected
-                        ? "bg-white"
-                        : isOverdue
-                          ? "bg-danger"
-                          : "bg-accent"
-                    }`}
-                  />
+                    className="mt-0.5 flex items-center gap-0.5"
+                  >
+                    {hasStart && (
+                      <span
+                        className={`h-1 w-1 rounded-full ${
+                          isSelected ? "bg-white/80" : "bg-sage"
+                        }`}
+                      />
+                    )}
+                    {hasDeadline && (
+                      <span
+                        className={`h-1 w-1 rounded-full ${
+                          isSelected
+                            ? "bg-white"
+                            : isOverdue
+                              ? "bg-danger"
+                              : "bg-accent"
+                        }`}
+                      />
+                    )}
+                  </span>
                 )}
               </button>
             );
           })}
         </div>
 
+        <div className="mt-2.5 flex items-center gap-3 text-[11px] text-ink-faint">
+          <span className="inline-flex items-center gap-1">
+            <span className="h-1.5 w-1.5 rounded-full bg-sage" />
+            Starts
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+            Due
+          </span>
+        </div>
+
         {selectedDate && (
           <div className="mt-3 border-t border-line pt-2.5">
             <div className="mb-1.5 flex items-center justify-between text-[12px]">
               <span className="font-medium text-ink">
-                Due {formatShortDate(selectedDate)}
+                {formatShortDate(selectedDate)}
               </span>
               <button
                 type="button"
@@ -190,7 +247,9 @@ export function DeadlineCalendar({
               </button>
             </div>
             {selectedItems.length === 0 ? (
-              <p className="text-[12px] text-ink-faint">Nothing due this day.</p>
+              <p className="text-[12px] text-ink-faint">
+                Nothing scheduled on this day.
+              </p>
             ) : (
               <ul className="space-y-1.5">
                 {selectedItems.map((item) => (
@@ -199,8 +258,14 @@ export function DeadlineCalendar({
                     className="flex items-center justify-between gap-2 text-[12px]"
                   >
                     <span className="truncate text-ink">{item.title}</span>
-                    <span className="shrink-0 capitalize text-ink-faint">
-                      {item.kind}
+                    <span
+                      className={`shrink-0 ${
+                        item.eventType === "start"
+                          ? "text-sage"
+                          : "text-ink-faint"
+                      }`}
+                    >
+                      {item.eventType === "start" ? "Starts" : "Due"}
                     </span>
                   </li>
                 ))}
@@ -215,13 +280,13 @@ export function DeadlineCalendar({
         <h3 className="mb-2 text-[12.5px] font-semibold text-ink">
           Upcoming deadlines
         </h3>
-        {items.length === 0 ? (
+        {upcomingDeadlines.length === 0 ? (
           <p className="text-[12.5px] text-ink-faint">
             No deadlines set on plans, topics, or tasks yet.
           </p>
         ) : (
           <ul className="divide-y divide-line border-y border-line">
-            {items.slice(0, 10).map((item) => (
+            {upcomingDeadlines.slice(0, 10).map((item) => (
               <li
                 key={item.id}
                 className="flex items-center justify-between gap-2 py-2 text-[12.5px]"

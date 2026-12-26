@@ -7,6 +7,16 @@ export type TimerStatus =
   | "paused"
   | "awaiting_sleep_decision";
 
+export interface TaskPdf {
+  id: string;
+  taskId: string;
+  path: string;
+  lastPage: number;
+  pageGoal: number | null;
+  position: number;
+  createdAt: number;
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -19,6 +29,7 @@ export interface Task {
   pdfPath: string | null;
   pdfLastPage: number;
   pdfPageGoal: number | null;
+  pdfs: TaskPdf[];
   youtubeUrl: string | null;
   youtubeId: string | null;
   youtubeIsPlaylist: boolean;
@@ -36,6 +47,7 @@ export interface CreateTaskInput {
   deadline?: string | null;
   resourceType?: ResourceType;
   pdfPath?: string | null;
+  pdfPaths?: string[] | null;
   youtubeUrl?: string | null;
 }
 
@@ -46,6 +58,7 @@ export interface UpdateTaskInput {
   deadline?: string | null;
   resourceType?: ResourceType;
   pdfPath?: string | null;
+  pdfPaths?: string[] | null;
   youtubeUrl?: string | null;
 }
 
@@ -206,6 +219,7 @@ export interface StudyTopic {
   id: string;
   planId: string;
   title: string;
+  startDate: string | null;
   deadline: string | null;
   position: number;
   completed: boolean;
@@ -217,6 +231,7 @@ export interface StudyTopic {
 export interface StudyPlanWithTopics {
   id: string;
   title: string;
+  startDate: string | null;
   deadline: string | null;
   notes: string | null;
   createdAt: number;
@@ -226,6 +241,7 @@ export interface StudyPlanWithTopics {
 
 export interface CreateStudyPlanInput {
   title: string;
+  startDate?: string | null;
   deadline?: string | null;
   notes?: string | null;
   initialTopics?: string[];
@@ -234,6 +250,7 @@ export interface CreateStudyPlanInput {
 export interface UpdateStudyPlanInput {
   id: string;
   title: string;
+  startDate?: string | null;
   deadline?: string | null;
   notes?: string | null;
 }
@@ -249,6 +266,7 @@ export interface Note {
   id: string;
   taskId: string;
   sessionId: string | null;
+  pdfId: string | null;
   sourceType: NoteSourceType;
   pageNumber: number | null;
   videoTimestampSeconds: number | null;
@@ -260,6 +278,7 @@ export interface Note {
 export interface CreateNoteInput {
   taskId: string;
   sessionId?: string | null;
+  pdfId?: string | null;
   sourceType: NoteSourceType;
   pageNumber?: number | null;
   videoTimestampSeconds?: number | null;

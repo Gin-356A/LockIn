@@ -415,6 +415,44 @@ pub fn attach_pdf_to_task(
 }
 
 #[tauri::command]
+pub fn add_task_pdfs(
+    state: State<'_, AppState>,
+    task_id: String,
+    pdf_paths: Vec<String>,
+) -> Result<Task, String> {
+    state
+        .db
+        .add_task_pdfs(&task_id, &pdf_paths)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn remove_task_pdf(
+    state: State<'_, AppState>,
+    task_id: String,
+    pdf_id: String,
+) -> Result<Task, String> {
+    state
+        .db
+        .remove_task_pdf(&task_id, &pdf_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn update_task_pdf_progress(
+    state: State<'_, AppState>,
+    task_id: String,
+    pdf_id: String,
+    last_page: i64,
+    page_goal: Option<i64>,
+) -> Result<Task, String> {
+    state
+        .db
+        .update_task_pdf_progress(&task_id, &pdf_id, last_page, page_goal)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub fn update_pdf_progress(
     state: State<'_, AppState>,
     task_id: String,
@@ -565,6 +603,7 @@ pub fn convert_parking_lot_to_task(
                 deadline: None,
                 resource_type: None,
                 pdf_path: None,
+                pdf_paths: None,
                 youtube_url: None,
             },
             &today,
@@ -834,6 +873,19 @@ pub fn set_study_topic_deadline(
     state
         .db
         .set_study_topic_deadline(&topic_id, deadline.as_deref())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn set_study_topic_dates(
+    state: State<'_, AppState>,
+    topic_id: String,
+    start_date: Option<String>,
+    deadline: Option<String>,
+) -> Result<StudyTopic, String> {
+    state
+        .db
+        .set_study_topic_dates(&topic_id, start_date.as_deref(), deadline.as_deref())
         .map_err(|e| e.to_string())
 }
 

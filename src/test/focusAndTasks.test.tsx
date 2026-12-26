@@ -297,4 +297,89 @@ describe("LockIn full-app UI integration & regressions", () => {
       "Important theorem proof"
     );
   });
+
+  it("Study Plans support start date + deadline on plans & topics and reject inverted ranges", async () => {
+    const user = userEvent.setup();
+    const backend = new FakeBackend({ todayDate: "2026-12-26" });
+
+    render(<App backend={backend} />);
+    await screen.findByRole("heading", { name: "Today" });
+
+    await user.click(getNav().getByRole("button", { name: /study plans/i }));
+    await user.click(
+      screen.getByRole("button", { name: /create your first plan/i })
+    );
+
+    await user.type(screen.getByLabelText("Plan title"), "Databases Final");
+    await user.type(screen.getByLabelText(/start date/i), "2027-01-10");
+    await user.type(screen.getByLabelText(/deadline/i), "2027-01-05");
+    await user.click(screen.getByRole("button", { name: /create plan/i }));
+
+    // Inverted range blocked with visible alert
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /start date cannot be after/i
+    );
+
+    // Fix range and save
+    const startInput = screen.getByLabelText(/^start date/i);
+    await user.clear(startInput);
+    await user.type(startInput, "2026-12-28");
+    await user.type(
+      screen.getByLabelText(/initial topics/i),
+      "Transactions & Locking"
+    );
+    await user.click(screen.getByRole("button", { name: /create plan/i }));
+
+    const main = getMain();
+    await main.findByText("Transactions & Locking");
+    expect(main.getByText(/Dec 28 → Jan 5/)).toBeInTheDocument();
+  });
+
+  it("Multi-PDF per task: attach multiple PDFs in TaskModal, switch tabs, add & remove PDFs", async () => {
+    const user = userEvent.setup();
+    const backend = new FakeBackend({ todayDate: "2026-12-26" });
+    backend.pickedPdfPaths = ["/tmp/slides.pdf", "/tmp/textbook.pdf"];
+
+    render(<App backend={backend} />);
+    await screen.findByRole("heading", { name: "Today" });
+
+    // Create task with 2 PDFs
+    await user.click(getMain().getByRole("button", { name: /new task/i }));
+    await user.type(screen.getByLabelText(/^task$/i), "Distributed Systems");
+    await user.type(screen.getByLabelText(/first tiny step/i), "Skim slides");
+    await user.click(screen.getByRole("button", { name: /pdf files/i }));
+    await user.click(screen.getByRole("button", { name: /choose pdfs/i }));
+
+    expect(await screen.findByText("slides.pdf")).toBeInTheDocument();
+    expect(screen.getByText("textbook.pdf")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /create task/i }));
+
+    // Today shows "2 PDFs" button; clicking opens tabbed PDF reader
+    const pdfBtn = await getMain().findByRole("button", { name: /2 pdfs/i });
+    await user.click(pdfBtn);
+
+    const tablist = await screen.findByRole("tablist", {
+      name: "Attached PDF files",
+    });
+    expect(within(tablist).getByRole("tab", { name: /slides\.pdf/i })).toBeInTheDocument();
+    expect(within(tablist).getByRole("tab", { name: /textbook\.pdf/i })).toBeInTheDocument();
+
+    // Add a 3rd PDF right from the reader tab bar
+    backend.pickedPdfPaths = ["/tmp/exercises.pdf"];
+    await user.click(within(tablist).getByRole("button", { name: /add pdf/i }));
+    expect(
+      await within(tablist).findByRole("tab", { name: /exercises\.pdf/i })
+    ).toBeInTheDocument();
+
+    // Remove slides.pdf -> textbook.pdf and exercises.pdf remain
+    await user.click(
+      within(tablist).getByRole("button", { name: "Remove slides.pdf" })
+    );
+    expect(
+      within(tablist).queryByRole("tab", { name: /slides\.pdf/i })
+    ).not.toBeInTheDocument();
+    expect(
+      within(tablist).getByRole("tab", { name: /textbook\.pdf/i })
+    ).toBeInTheDocument();
+  });
 });

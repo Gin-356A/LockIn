@@ -4,6 +4,7 @@ import {
   daysBetweenIso,
   describeDeadline,
   describePlanPace,
+  formatDateRange,
 } from "./plans";
 
 describe("study plan pace & calendar helpers", () => {
@@ -59,5 +60,15 @@ describe("study plan pace & calendar helpers", () => {
     expect(far.tone).toBe("upcoming");
     expect(far.daysLeft).toBe(29);
     expect(far.label).toContain("Due ");
+  });
+
+  it("handles future start dates in pace and range helpers", () => {
+    const pace = describePlanPace(4, "2027-01-10", "2026-12-26", "2027-01-02");
+    expect(pace).toContain("Starts ");
+    expect(pace).toContain("8d window");
+
+    const range = formatDateRange("2026-12-27", "2027-01-05");
+    expect(range).toContain("→");
+    expect(formatDateRange(null, null)).toBeNull();
   });
 });

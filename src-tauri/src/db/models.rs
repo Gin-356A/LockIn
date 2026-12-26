@@ -2,6 +2,18 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct TaskPdf {
+    pub id: String,
+    pub task_id: String,
+    pub path: String,
+    pub last_page: i64,
+    pub page_goal: Option<i64>,
+    pub position: i64,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct Task {
     pub id: String,
     pub title: String,
@@ -14,6 +26,8 @@ pub struct Task {
     pub pdf_path: Option<String>,
     pub pdf_last_page: i64,
     pub pdf_page_goal: Option<i64>,
+    #[serde(default)]
+    pub pdfs: Vec<TaskPdf>,
     pub youtube_url: Option<String>,
     pub youtube_id: Option<String>,
     pub youtube_is_playlist: bool,
@@ -33,6 +47,8 @@ pub struct CreateTaskInput {
     pub deadline: Option<String>,
     pub resource_type: Option<String>,
     pub pdf_path: Option<String>,
+    #[serde(default)]
+    pub pdf_paths: Option<Vec<String>>,
     pub youtube_url: Option<String>,
 }
 
@@ -45,6 +61,8 @@ pub struct UpdateTaskInput {
     pub deadline: Option<String>,
     pub resource_type: Option<String>,
     pub pdf_path: Option<String>,
+    #[serde(default)]
+    pub pdf_paths: Option<Vec<String>>,
     pub youtube_url: Option<String>,
 }
 
@@ -112,6 +130,7 @@ pub struct Note {
     pub id: String,
     pub task_id: String,
     pub session_id: Option<String>,
+    pub pdf_id: Option<String>,
     pub source_type: String, // "pdf" | "youtube" | "general"
     pub page_number: Option<i64>,
     pub video_timestamp_seconds: Option<f64>,
@@ -125,6 +144,8 @@ pub struct Note {
 pub struct CreateNoteInput {
     pub task_id: String,
     pub session_id: Option<String>,
+    #[serde(default)]
+    pub pdf_id: Option<String>,
     pub source_type: String,
     pub page_number: Option<i64>,
     pub video_timestamp_seconds: Option<f64>,
@@ -244,6 +265,7 @@ pub struct StudyTopic {
     pub id: String,
     pub plan_id: String,
     pub title: String,
+    pub start_date: Option<String>,
     pub deadline: Option<String>,
     pub position: i64,
     pub completed: bool,
@@ -257,7 +279,8 @@ pub struct StudyTopic {
 pub struct StudyPlanWithTopics {
     pub id: String,
     pub title: String,
-    pub deadline: Option<String>, // YYYY-MM-DD
+    pub start_date: Option<String>, // YYYY-MM-DD
+    pub deadline: Option<String>,   // YYYY-MM-DD
     pub notes: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
@@ -268,6 +291,8 @@ pub struct StudyPlanWithTopics {
 #[serde(rename_all = "camelCase")]
 pub struct CreateStudyPlanInput {
     pub title: String,
+    #[serde(default)]
+    pub start_date: Option<String>,
     pub deadline: Option<String>,
     pub notes: Option<String>,
     pub initial_topics: Option<Vec<String>>,
@@ -278,6 +303,8 @@ pub struct CreateStudyPlanInput {
 pub struct UpdateStudyPlanInput {
     pub id: String,
     pub title: String,
+    #[serde(default)]
+    pub start_date: Option<String>,
     pub deadline: Option<String>,
     pub notes: Option<String>,
 }

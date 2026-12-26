@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { FileText, Link2, X } from "lucide-react";
+import { FileText, Link2, Plus, X } from "lucide-react";
 import { extractFileName, parseYouTubeUrl } from "../../lib/youtube";
 import { useWorkspace } from "../../store/WorkspaceContext";
 import { Dialog } from "../../ui/Dialog";
@@ -22,7 +22,7 @@ export function TaskModal() {
   const [deadline, setDeadline] = useState("");
   const [focusToday, setFocusToday] = useState(true);
   const [resourceType, setResourceType] = useState<ResourceType>("none");
-  const [pdfPath, setPdfPath] = useState<string | null>(null);
+  const [pdfPaths, setPdfPaths] = useState<string[]>([]);
   const [youtubeUrl, setYoutubeUrl] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -38,7 +38,13 @@ export function TaskModal() {
       setDeadline(editing.deadline ?? "");
       setFocusToday(false);
       setResourceType(editing.resourceType);
-      setPdfPath(editing.pdfPath);
+      const existingPaths =
+        editing.pdfs.length > 0
+          ? editing.pdfs.map((p) => p.path)
+          : editing.pdfPath
+            ? [editing.pdfPath]
+            : [];
+      setPdfPaths(existingPaths);
       setYoutubeUrl(editing.youtubeUrl ?? "");
     } else {
       setTitle("");
@@ -46,7 +52,7 @@ export function TaskModal() {
       setDeadline("");
       setFocusToday(taskModal.defaultFocusToday && todayTasks.length < 3);
       setResourceType("none");
-      setPdfPath(null);
+      setPdfPaths([]);
       setYoutubeUrl("");
     }
   }, [taskModal.open, taskModal.defaultFocusToday, editing, todayTasks.length]);
@@ -56,17 +62,21 @@ export function TaskModal() {
       ? parseYouTubeUrl(youtubeUrl)
       : null;
 
-  const handlePickPdf = async () => {
+  const handlePickPdfs = async () => {
     try {
-      const picked = await backend.pickPdfFile();
-      if (picked) {
-        setPdfPath(picked);
+      const picked = await backend.pickPdfFiles();
+      if (picked.length > 0) {
+        setPdfPaths((prev) => Array.from(new Set([...prev, ...picked])));
         setResourceType("pdf");
         setLocalError(null);
       }
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : String(err));
     }
+  };
+
+  const handleRemovePdfPath = (pathToRemove: string) => {
+    setPdfPaths((prev) => prev.filter((p) => p !== pathToRemove));
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -82,8 +92,8 @@ export function TaskModal() {
       setLocalError("Add a small first step so starting feels effortless.");
       return;
     }
-    if (resourceType === "pdf" && !pdfPath) {
-      setLocalError("Choose a PDF file or switch material to None.");
+    if (resourceType === "pdf" && pdfPaths.length === 0) {
+      setLocalError("Choose at least one PDF file or switch material to None.");
       return;
     }
     if (resourceType === "youtube" && !parsedYoutube) {
@@ -102,7 +112,8 @@ export function TaskModal() {
           firstStep: cleanStep,
           deadline: payloadDeadline,
           resourceType,
-          pdfPath: resourceType === "pdf" ? pdfPath : null,
+          pdfPath: resourceType === "pdf" ? (pdfPaths[0] ?? null) : null,
+          pdfPaths: resourceType === "pdf" ? pdfPaths : [],
           youtubeUrl:
             resourceType === "youtube"
               ? parsedYoutube?.normalizedUrl ?? youtubeUrl.trim()
@@ -114,7 +125,8 @@ export function TaskModal() {
           focusToday: slotsFull ? false : focusToday,
           deadline: payloadDeadline,
           resourceType,
-          pdfPath: resourceType === "pdf" ? pdfPath : null,
+          pdfPath: resourceType === "pdf" ? (pdfPaths[0] ?? null) : null,
+          pdfPaths: resourceType === "pdf" ? pdfPaths : [],
           youtubeUrl:
             resourceType === "youtube"
               ? parsedYoutube?.normalizedUrl ?? youtubeUrl.trim()
@@ -241,7 +253,7 @@ export function TaskModal() {
             {(
               [
                 { id: "none", label: "None" },
-                { id: "pdf", label: "PDF file" },
+                { id: "pdf", label: "PDF files" },
                 { id: "youtube", label: "YouTube" },
               ] as const
             ).map((opt) => (
@@ -250,7 +262,7 @@ export function TaskModal() {
                 type="button"
                 onClick={() => setResourceType(opt.id)}
                 aria-pressed={resourceType === opt.id}
-                className={`rounded-md border px-2.5 py-1 text-[12.5px] transition-colors ${
+                className={`rounded-md border px-2.5 py-1 text-[12.5px] ${
                   resourceType === opt.id
                     ? "border-accent bg-accent-subtle font-medium text-ink"
                     : "border-line bg-canvas text-ink-muted hover:bg-surface-hover hover:text-ink"
@@ -262,19 +274,47 @@ export function TaskModal() {
           </div>
 
           {resourceType === "pdf" && (
-            <div className="mt-2.5 flex items-center justify-between gap-2 rounded-md border border-line bg-canvas px-3 py-2">
-              <span className="flex min-w-0 items-center gap-2 text-[12.5px] text-ink-muted">
-                <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="truncate">
-                  {pdfPath ? extractFileName(pdfPath) : "No PDF selected yet"}
-                </span>
-              </span>
+            <div className="mt-2.5 space-y-2 rounded-md border border-line bg-canvas p-2.5">
+              {pdfPaths.length === 0 ? (
+                <p className="px-1 text-[12.5px] text-ink-faint">
+                  No PDFs attached yet. You can select one or multiple files.
+                </p>
+              ) : (
+                <ul className="max-h-32 space-y-1 overflow-y-auto">
+                  {pdfPaths.map((p) => (
+                    <li
+                      key={p}
+                      className="flex items-center justify-between gap-2 rounded bg-surface px-2.5 py-1.5 text-[12.5px] text-ink"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <FileText
+                          className="h-3.5 w-3.5 shrink-0 text-ink-muted"
+                          aria-hidden="true"
+                        />
+                        <span className="truncate" title={p}>
+                          {extractFileName(p)}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemovePdfPath(p)}
+                        aria-label={`Remove ${extractFileName(p)}`}
+                        className="rounded p-0.5 text-ink-faint hover:bg-surface-hover hover:text-danger"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
               <button
                 type="button"
-                onClick={() => void handlePickPdf()}
-                className="shrink-0 rounded-md border border-line bg-surface px-2.5 py-1 text-[12px] text-ink hover:bg-surface-hover"
+                onClick={() => void handlePickPdfs()}
+                className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1 text-[12px] text-ink hover:bg-surface-hover"
               >
-                {pdfPath ? "Change PDF" : "Choose PDF"}
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                {pdfPaths.length > 0 ? "Add more PDFs" : "Choose PDFs"}
               </button>
             </div>
           )}
